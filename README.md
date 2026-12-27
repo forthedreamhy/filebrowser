@@ -79,6 +79,7 @@ curl -fsS http://127.0.0.1:8080/health
 
 - 默认仅监听本机回环地址。公网使用时通过 VPN 或带身份验证的 HTTPS 网关访问，启用多因素认证和登录限流。限制源站直连，覆盖页面、API、分享和下载，不要缓存 `/api/`。详见[公网部署检查清单][security]。
 - Compose 将 `FB_CACHE_DIR` 设为 `/config/previews`。默认每实例上限为 1024 MiB，保留 720 小时，启动时及之后每小时清理。可用 `FB_CACHE_MAX_SIZE_MB` 和 `FB_CACHE_MAX_AGE` 调整。原文件不计入缓存。
+- 当前主线按容器内存限额、图片尺寸和色深调节图片缩放并发。`FB_IMAGE_PROCESSORS` 仍是上限（默认 4）。若未配置 `GOMEMLIMIT`，服务会在缩放时将 Go 进程的软内存目标设为检测到的容器限额的 2/3。详见[预览资源限制](docs/public-access.zh-CN.md#预览资源与磁盘缓存)。
 - 多实例断点续传需要同一份文件、有效的跨节点文件锁和共享的 Redis 上传长度缓存。上线前在目标存储验证并发写入。用过旧版 Redis 示例固定凭据的部署应轮换凭据。
 
 ### 升级与回滚
@@ -154,6 +155,7 @@ Team isolation is off by default. Enabling it does not move files. All paths bel
 
 - Keep the loopback binding. For remote access, use a VPN or an authenticated HTTPS gateway with MFA and login rate limits. Protect the UI, APIs, shares and downloads. Block direct access to the origin and disable caching for `/api/`. See the [deployment checklist in Chinese][security].
 - Compose sets `FB_CACHE_DIR=/config/previews`. The default per-instance preview cache is 1024 MiB with a maximum age of 720 hours. Cleanup runs at startup and hourly. Adjust `FB_CACHE_MAX_SIZE_MB` and `FB_CACHE_MAX_AGE` as needed. Original files do not count toward the cache limit.
+- On `main`, image resizing adapts to the container memory limit, image dimensions and bit depth. `FB_IMAGE_PROCESSORS` remains the upper bound (default 4). Unless you set `GOMEMLIMIT`, resizing also adjusts the Go process's soft memory target to two thirds of the detected container limit.
 - Resumable uploads across instances require the same files, working cross-host locks and a shared Redis upload-length cache. Test concurrent writes on the target storage. Rotate credentials if your deployment used the old Redis example values.
 
 ### Upgrade and rollback

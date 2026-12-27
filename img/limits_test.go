@@ -38,20 +38,20 @@ func TestResizePixelBudget(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		// Only 63 pixels remain, one less than the incoming image needs.
-		const reserved = maxConcurrentPixels - 63
-		require.NoError(t, svc.pixels.Acquire(ctx, reserved))
+		reserved := decodeCost{pixels: maxConcurrentPixels - 63, bytes: 1}
+		require.NoError(t, svc.budget.acquire(ctx, reserved))
 		result := make(chan error, 1)
 		go func() { result <- svc.Resize(ctx, file, 8, 8, io.Discard) }()
 		synctest.Wait()
 		require.Empty(t, result)
 		cancel()
 		require.ErrorIs(t, <-result, context.Canceled)
-		svc.pixels.Release(reserved)
+		svc.budget.release(reserved)
 		require.Zero(t, svc.sem.GetCount())
 		_, err := file.Seek(0, io.SeekStart)
 		require.NoError(t, err)
 		require.NoError(t, svc.Resize(t.Context(), file, 8, 8, io.Discard))
-		require.Zero(t, svc.pixels.GetCount())
+		require.Zero(t, svc.budget.used)
 	})
 }
 

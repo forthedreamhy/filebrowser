@@ -172,6 +172,7 @@ user created with the credentials from options "username" and "password".`,
 			return errors.New("image resize workers count could not be < 1")
 		}
 		imageService := img.New(imgWorkersCount)
+		imageService.ManageGoMemoryLimit()
 
 		var fileCache diskcache.Interface = diskcache.NewNoOp()
 		if v.GetString("cacheDir") != "" {

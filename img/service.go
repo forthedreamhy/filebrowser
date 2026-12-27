@@ -37,13 +37,13 @@ const (
 // Service
 type Service struct {
 	sem    semaphore.Semaphore
-	pixels semaphore.Semaphore
+	budget decodeBudget
 }
 
 func New(workers int) *Service {
 	return &Service{
 		sem:    semaphore.New(workers),
-		pixels: semaphore.New(maxConcurrentPixels),
+		budget: decodeBudget{limit: containerMemoryLimit},
 	}
 }
 
@@ -187,6 +187,11 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 		option(&config)
 	}
 
+	cost := resizeCost(info, width, height, config)
+	if format == FormatJpeg {
+		// Embedded thumbnail lookup may consume the header below.
+		cost.bytes += jpegScanBytes(prefix.Bytes(), info)
+	}
 	if config.quality == QualityLow && format == FormatJpeg {
 		thm, newWrappedReader, errThm := getEmbeddedThumbnail(wrappedReader)
 		wrappedReader = newWrappedReader
@@ -198,13 +203,10 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 		}
 	}
 
-	// Worker count limits CPU concurrency. Large images additionally share a
-	// raster budget, independent of the configured number of workers.
-	pixels := info.Width * info.Height
-	if err := s.pixels.Acquire(ctx, pixels); err != nil {
+	if err := s.budget.acquire(ctx, cost); err != nil {
 		return err
 	}
-	defer s.pixels.Release(pixels)
+	defer s.budget.release(cost)
 
 	img, err := imaging.Decode(wrappedReader, imaging.AutoOrientation(true))
 	if err != nil {
@@ -216,12 +218,7 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 
 	switch config.resizeMode {
 	case ResizeModeFill:
-		// Fill scales before cropping when either side is under 100px.
-		// Crop thin strips first to avoid a huge intermediate panorama.
-		if side := min(info.Width, info.Height); side < 100 && width == height {
-			img = imaging.CropCenter(img, side, side)
-		}
-		img = imaging.Fill(img, width, height, imaging.Center, config.quality.resampleFilter())
+		img = fill(img, width, height, config.quality)
 	case ResizeModeFit:
 		fallthrough
 	default:
@@ -232,6 +229,30 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 		return err
 	}
 	return imaging.Encode(out, img, config.format.toImaging())
+}
+
+func fill(src image.Image, width, height int, quality Quality) *image.NRGBA {
+	type subImager interface {
+		SubImage(image.Rectangle) image.Image
+	}
+
+	b := src.Bounds()
+	side := min(b.Dx(), b.Dy())
+	filter := quality.resampleFilter()
+	if width == height {
+		// Fill normally copies the entire center square before resizing. Sample
+		// the same pixels directly for downscaled, nearest-neighbor thumbnails.
+		if view, ok := src.(subImager); ok && quality == QualityLow && side > width && side >= 100 {
+			start := b.Min.Add(image.Pt((b.Dx()-side)/2, (b.Dy()-side)/2))
+			square := image.Rect(0, 0, side, side).Add(start)
+			return imaging.Resize(view.SubImage(square), width, height, filter)
+		}
+		// For thin strips Fill scales before cropping, so crop them first.
+		if side < 100 {
+			src = imaging.CropCenter(src, side, side)
+		}
+	}
+	return imaging.Fill(src, width, height, imaging.Center, filter)
 }
 
 // image.DecodeConfig needs Peek to retain an input's ReadAt method. Charge
