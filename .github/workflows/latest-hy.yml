@@ -5,9 +5,6 @@ on:
   workflow_dispatch:
   release:
     types: [published]
-  push:
-    branches: [main]
-    paths: ['.github/workflows/latest-hy.yml']
 
 concurrency:
   group: ghcr-hy-latest
@@ -26,6 +23,11 @@ jobs:
       IMAGE: ghcr.io/forthedreamhy/filebrowser
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
       - name: Promote the highest published HY version by digest
         shell: bash
         run: |
@@ -62,7 +64,8 @@ jobs:
             exit 1
           fi
 
-          revision=$(gh api "$repo/git/ref/tags/$tag" --jq '.object.sha')
+          revision=$(git rev-parse "refs/tags/$tag^{commit}")
+          git merge-base --is-ancestor "$revision" HEAD
           digest=$(inspect "$IMAGE:$tag" | jq -er '.digest')
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ && "$revision" =~ ^[a-f0-9]{40}$ ]]
           if [[ "$tag" == v3.0.0-hy ]]; then

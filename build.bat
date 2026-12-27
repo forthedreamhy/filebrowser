@@ -2,22 +2,22 @@
 setlocal enabledelayedexpansion
 
 REM ============================================================
-REM File Browser (v3.0.0-HY fork) build pipeline
+REM File Browser (v3.0.1-HY fork) build pipeline
 REM
 REM Steps:
 REM   1. Frontend: pnpm typecheck + vite build   -> frontend/dist
 REM   2. Backend: cross-compile linux/amd64      -> filebrowser (for Dockerfile COPY)
 REM   3. Backend: build Windows binary           -> filebrowser.exe
-REM   4. Package linux binary                    -> filebrowser-v3.0.0-HY-amd64.tar.gz
-REM   5. Docker: build image filebrowser:v3.0.0-HY (+ latest)
+REM   4. Package linux binary                    -> filebrowser-v3.0.1-HY-amd64.tar.gz
+REM   5. Docker: build image filebrowser:v3.0.1-HY (+ latest)
 REM
 REM To (re)create the local container from the new image, run run.bat.
 REM ============================================================
 
 REM ---------- configuration ----------
 set "IMAGE_NAME=filebrowser"
-set "IMAGE_TAG=v3.0.0-HY"
-set "APP_VERSION=3.0.0-HY"
+set "IMAGE_TAG=v3.0.1-HY"
+set "APP_VERSION=3.0.1-HY"
 
 REM nvm-windows node install dir (node/pnpm live here); update after node upgrade
 set "NODE_HOME=D:\Software\Scoop\scoop\persist\nvm\nodejs\v24.19.0"

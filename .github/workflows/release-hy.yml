@@ -2,8 +2,8 @@ name: Publish File Browser HY
 
 on:
   push:
-    branches:
-      - 'release/v*-hy'
+    tags:
+      - 'v*-hy'
 
 permissions:
   contents: read
@@ -14,10 +14,35 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/forthedreamhy/filebrowser
+  TAG: ${{ github.ref_name }}
 
 jobs:
+  validate:
+    if: github.repository == 'forthedreamhy/filebrowser' && github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    outputs:
+      revision: ${{ steps.tag.outputs.revision }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify tag and main history
+        id: tag
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-hy$ ]]
+          revision=$(git rev-parse "refs/tags/$TAG^{commit}")
+          test "$revision" = "$(git rev-parse HEAD)"
+          git merge-base --is-ancestor "$revision" refs/remotes/origin/main
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: validate
+    uses: ./.github/workflows/ci.yaml
+
   build:
-    if: github.repository == 'forthedreamhy/filebrowser' && github.event.deleted == false
+    needs: validate
     strategy:
       fail-fast: false
       matrix:
@@ -30,25 +55,12 @@ jobs:
     timeout-minutes: 40
     env:
       ARCH: ${{ matrix.arch }}
+      REVISION: ${{ needs.validate.outputs.revision }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ env.REVISION }}
           persist-credentials: false
-      - name: Check release inputs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=${GITHUB_REF_NAME#release/}
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-hy$ ]]
-          version=$(sed -n 's/^[[:space:]]*Version = "\([^"]*\)".*/\1/p' version/version.go)
-          [[ "v${version,,}" == "$tag" ]] || { echo "version/version.go must match $tag"; exit 1; }
-          test -s "docs/releases/$tag.md"
-          grep -Fxq "    image: $IMAGE:$tag" compose.ghcr.yaml
-          docker compose -f compose.ghcr.yaml config --quiet
-          count=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" \
-            --jq "[.[] | select(.ref == \"refs/tags/$tag\")] | length")
-          test "$count" = 0 || { echo "Tag $tag already exists"; exit 1; }
-          echo "TAG=$tag" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           package_json_file: frontend/package.json
@@ -78,60 +90,74 @@ jobs:
           retention-days: 2
 
   publish:
-    needs: build
+    needs: [validate, ci, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: write
       packages: write
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: hy-*
+          path: dist/ready
           merge-multiple: true
       - name: Publish verified images and release files
+        working-directory: dist/ready
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ needs.validate.outputs.revision }}
         run: |
           set -euo pipefail
-          tag=${GITHUB_REF_NAME#release/}
-          # A rerun of just this job does not repeat the build checks.
-          repo="repos/$GITHUB_REPOSITORY"
-          head=$(gh api "$repo/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
-          test "$head" = "$GITHUB_SHA" || { echo "Release branch has moved"; exit 1; }
-          tags=$(gh api "$repo/git/matching-refs/tags/$tag" --jq '.[].ref')
-          if grep -Fxq "refs/tags/$tag" <<< "$tags"; then
-            echo "Tag $tag already exists. No images were pushed."
-            exit 1
-          fi
-          drafts=$(gh api "$repo/releases?per_page=100" --paginate --jq '.[] | select(.draft) | .tag_name')
-          if grep -Fxq "$tag" <<< "$drafts"; then
-            echo "A draft release already exists for $tag. Review it before retrying."
+          tag=$TAG
+          test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$REVISION"
+          git merge-base --is-ancestor "$REVISION" HEAD
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$releases"; then
+            echo "A release or draft already exists for $tag. No images were pushed."
             exit 1
           fi
           assets=("filebrowser-$tag-linux-amd64.tar.gz" "filebrowser-$tag-linux-arm64.tar.gz"
                   "filebrowser-$tag-windows-amd64.zip" compose.ghcr.yaml)
-          test -s notes.md
+          notes=(--generate-notes)
+          if [[ -s notes.md ]]; then notes=(--notes-file notes.md); fi
           sha256sum "${assets[@]}" > SHA256SUMS
           sources=()
           for arch in amd64 arm64; do
             docker load -i "$arch.tar.gz"
-            ref="$IMAGE:$GITHUB_SHA-$arch"
+            ref="$IMAGE:$tag-$REVISION-$arch"
             test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$ref")" = "linux/$arch"
-            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = "$GITHUB_SHA"
+            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = "$REVISION"
             test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$ref")" = "$tag"
             sources+=("$ref")
           done
           echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          for ref in "${sources[@]}"; do
-            docker push "$ref"
-          done
-          docker buildx imagetools create --tag "$IMAGE:$tag" "${sources[@]}"
+          # A retry after an interrupted release may reuse only the exact images we tested.
+          if index=$(docker buildx imagetools inspect --raw "$IMAGE:$tag" 2>inspect.err); then
+            for ref in "${sources[@]}"; do
+              digest=$(jq -er --arg arch "${ref##*-}" '.manifests[] | select(.platform.os=="linux" and .platform.architecture==$arch) | .digest' <<< "$index")
+              config=$(docker buildx imagetools inspect --raw "$IMAGE@$digest" | jq -er '.config.digest')
+              test "$config" = "$(docker image inspect -f '{{.Id}}' "$ref")"
+            done
+          elif grep -Fq "$IMAGE:$tag: not found" inspect.err; then
+            for ref in "${sources[@]}"; do
+              docker push "$ref"
+            done
+            docker buildx imagetools create --tag "$IMAGE:$tag" "${sources[@]}"
+          else
+            cat inspect.err >&2
+            exit 1
+          fi
           docker buildx imagetools inspect --raw "$IMAGE:$tag" |
             jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64","arm64"]'
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "File Browser HY $tag" --notes-file notes.md "${assets[@]}" SHA256SUMS
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "File Browser HY $tag" "${notes[@]}" "${assets[@]}" SHA256SUMS
 
   latest:
     needs: publish

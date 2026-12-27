@@ -2,7 +2,7 @@
 
 ## 项目与验证
 
-- 本仓库是 `forthedreamhy/filebrowser`。日常开发和提交使用 `main`，跟踪 `origin/main`。仅在准备正式发布时创建 `release/vX.Y.Z-hy` 分支。
+- 本仓库是 `forthedreamhy/filebrowser`。日常开发和提交使用 `main`，跟踪 `origin/main`。正式发布时在已推送的主线提交上创建并推送新标签 `vX.Y.Z-hy`。不另建发布分支，不移动已发布的标签。
 - Go 模块沿用 `github.com/filebrowser/filebrowser/v2`，Vue 前端位于 `frontend/`。
 - 在目标版本上做小范围变更，遵循现有风格和 Conventional Commits。安全修复使用独立分支，按根因拆分提交，相关路径共用校验逻辑。
 - 回归测试同时覆盖错误场景和正常操作。后端运行 `go test ./...` 和 `go vet ./...`。前端在 `frontend/` 使用 `package.json` 指定的 pnpm，执行 `pnpm install --frozen-lockfile`、`pnpm run test` 和 `pnpm run build`。发布构建先生成前端资源，再编译 Go 程序。

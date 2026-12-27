@@ -2,7 +2,7 @@
 setlocal
 
 REM ============================================================
-REM File Browser (v3.0.0-HY fork) - recreate the local container
+REM File Browser (v3.0.1-HY fork) - recreate the local container
 REM from the image built by build.bat.
 REM
 REM Stops/removes the existing container, then starts a new one
@@ -11,7 +11,7 @@ REM ============================================================
 
 REM ---------- configuration (keep in sync with build.bat) ----------
 set "IMAGE_NAME=filebrowser"
-set "IMAGE_TAG=v3.0.0-HY"
+set "IMAGE_TAG=v3.0.1-HY"
 set "CONTAINER_NAME=filebrowser"
 set "HOST_PORT=20090"
 set "DATA_DIR=D:\Data\Docker\ContainerData\filebrowser"
