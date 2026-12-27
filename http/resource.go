@@ -31,7 +31,8 @@ var resourceGetHandler = withUser(func(w http.ResponseWriter, r *http.Request, d
 	csvPreview := encoded && preview == "csv" && strings.EqualFold(filepath.Ext(r.URL.Path), ".csv")
 	// Office and archive viewers fetch the original bytes separately. Encoded
 	// text is streamed below. Neither needs a duplicate JSON copy.
-	includeContent := preview != "metadata" && !(encoded && (csvPreview || d.user.Perm.Modify))
+	streamContent := encoded && (csvPreview || d.user.Perm.Modify)
+	includeContent := preview != "metadata" && !streamContent
 	file, err := files.NewFileInfo(&files.FileOptions{
 		Fs:         d.user.Fs,
 		Path:       r.URL.Path,
@@ -56,7 +57,7 @@ var resourceGetHandler = withUser(func(w http.ResponseWriter, r *http.Request, d
 		if csvPreview && file.Size > csvPreviewLimit {
 			return renderJSON(w, r, file)
 		}
-		if file.Type != "text" && !(csvPreview && file.Type == "textImmutable") {
+		if file.Type != "text" && (!csvPreview || file.Type != "textImmutable") {
 			return renderJSON(w, r, file)
 		}
 

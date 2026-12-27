@@ -93,7 +93,8 @@ func TestFileCacheConcurrentReplacement(t *testing.T) {
 	go func() { stored <- cache.Store(ctx, "key", []byte("replacement")) }()
 	select {
 	case <-fs.paused:
-	case <-stored:
+	case err := <-stored:
+		require.NoError(t, err)
 		t.Fatal("cache write did not reach the halfway point")
 	}
 	// A separate cache instance has no access to this writer's locks.

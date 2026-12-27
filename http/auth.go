@@ -273,7 +273,7 @@ var signupHandler = func(w http.ResponseWriter, r *http.Request, d *data) (int, 
 }
 
 func renewHandler(tokenExpireTime time.Duration) handleFunc {
-	return withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+	return withUser(func(w http.ResponseWriter, _ *http.Request, d *data) (int, error) {
 		w.Header().Set("X-Renew-Token", "false")
 		return printToken(w, d, tokenExpireTime, false)
 	})
@@ -324,11 +324,12 @@ func printToken(w http.ResponseWriter, d *data, tokenExpirationTime time.Duratio
 	expires := now.Add(tokenExpirationTime)
 	var session storage.Session
 	var err error
-	if d.sessionID == "" {
+	switch {
+	case d.sessionID == "":
 		session, err = d.store.Sessions.Start(user, expires)
-	} else if switching {
+	case switching:
 		session, err = d.store.Sessions.Switch(user.ID, d.sessionID, d.tokenID, expires)
-	} else {
+	default:
 		session, err = d.store.Sessions.Renew(user.ID, d.sessionID, d.tokenID, expires)
 	}
 	if errors.Is(err, fberrors.ErrNotExist) {

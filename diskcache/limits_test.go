@@ -132,7 +132,11 @@ func TestPreviewCacheReadOnlyEntry(t *testing.T) {
 		require.NoError(t, os.Chtimes(path, past, past))
 		if key == "old" {
 			require.NoError(t, os.Chmod(path, 0400))
-			defer os.Chmod(path, 0600)
+			t.Cleanup(func() {
+				if err := os.Chmod(path, 0600); err != nil && !errors.Is(err, os.ErrNotExist) {
+					t.Error(err)
+				}
+			})
 		}
 	}
 	cache, err := Open(dir, 4, time.Hour)

@@ -311,7 +311,9 @@ func TestTusProcessExclusion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cache.Register(filepath.Join(scope, "shared.bin"), 8, nil)
+		if err := cache.Register(filepath.Join(scope, "shared.bin"), 8, nil); err != nil {
+			t.Fatal(err)
+		}
 		child := tusReplica(t, scope, cache)
 		res, _ := child.patch(t, child.srv.URL+"/api/tus/shared.bin", 0, nil)
 		res.Body.Close()

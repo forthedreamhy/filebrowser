@@ -269,7 +269,7 @@ func (c *Managed) scan(ctx context.Context, keep string) ([]candidate, int64, er
 			return nil
 		}
 		temp := tempName.MatchString(base)
-		if !temp && !(isHex(base, 40) && base[:3] == path[:1]+path[2:4]) {
+		if !temp && (!isHex(base, 40) || base[:3] != path[:1]+path[2:4]) {
 			return nil
 		}
 		info, err := d.Info()
