@@ -12,7 +12,7 @@ A self-hosted file manager for teams. Browse files on your server, give each mem
 
 ## 简体中文
 
-本文介绍 **HY v3.0.0-hy**。安装请使用[正式版附件][release]或[对应标签的源码][source]。默认分支、同名开发分支和发布标签的代码可能不同。仓库里的 `compose.yaml` 指向上游镜像，部署 HY 请使用 `compose.ghcr.yaml`。
+本文介绍 **HY v3.0.0-hy**。安装请使用[正式版附件][release]或[对应标签的源码][source]。日常开发使用默认分支 `main`，其代码可能领先于正式版。仓库里的 `compose.yaml` 指向上游镜像，部署 HY 请使用 `compose.ghcr.yaml`。
 
 ### 能做什么
 
@@ -89,7 +89,7 @@ curl -fsS http://127.0.0.1:8080/health
 
 ## English
 
-This guide covers **HY v3.0.0-hy**. Use the [release assets][release] or the [tagged source][source]. The default branch and the development branch with the same name as the tag may contain different code. Use `compose.ghcr.yaml` for HY. The repository's `compose.yaml` points to the upstream image.
+This guide covers **HY v3.0.0-hy**. Use the [release assets][release] or the [tagged source][source]. Development takes place on `main`, which may be ahead of the latest release. Use `compose.ghcr.yaml` for HY. The repository's `compose.yaml` points to the upstream image.
 
 ### Features
 
@@ -218,9 +218,9 @@ New-Item -ItemType Directory -Path files,state -Force | Out-Null
 
 ## Build from source
 
-使用 Go 1.26、Node.js 24 和 pnpm 10.33.4。先构建前端，Go 再嵌入静态资源。使用完整标签路径可避免检出同名分支。pnpm 11 会忽略此版本的归档预览补丁。
+使用 Go 1.26、Node.js 24 和 pnpm 10.33.4。先构建前端，Go 再嵌入静态资源。以下命令检出正式版标签，日常开发请使用 `main`。pnpm 11 会忽略此版本的归档预览补丁。
 
-Use Go 1.26, Node.js 24 and pnpm 10.33.4. Build the frontend first so Go can embed its assets. The full tag reference avoids checking out the branch of the same name. pnpm 11 ignores the archive preview patch in this release.
+Use Go 1.26, Node.js 24 and pnpm 10.33.4. Build the frontend first so Go can embed its assets. These commands check out the release tag. For development, use `main`. pnpm 11 ignores the archive preview patch in this release.
 
 ```bash
 git clone --no-checkout https://github.com/forthedreamhy/filebrowser.git
@@ -237,13 +237,13 @@ go build -o filebrowser .
 
 ## Release workflow
 
-推送 `master` 只运行 CI。发布新版本时，从通过 CI 的提交推送 `release/vX.Y.Z-hy` 分支。请先同步 `version/version.go` 中的 `X.Y.Z-HY`、`compose.ghcr.yaml` 的镜像标签和 README，并准备 `docs/releases/vX.Y.Z-hy.md`。不要预先创建同名 Git 标签。
+日常推送到 `main` 会运行 CI，不会创建新版本。发布新版本时，从通过 CI 的提交推送 `release/vX.Y.Z-hy` 分支。请先同步 `version/version.go` 中的 `X.Y.Z-HY`、`compose.ghcr.yaml` 的镜像标签和 README，并准备 `docs/releases/vX.Y.Z-hy.md`。不要预先创建同名 Git 标签。
 
 工作流在 amd64 和 arm64 上分别构建并验证容器，再发布 GHCR 版本镜像、Git 标签和 GitHub Release。重试前检查发布分支、已有标签和草稿，避免覆盖已发布版本。
 
 公开镜像 `ghcr.io/forthedreamhy/filebrowser:latest` 跟随版本号最高的正式 HY Release。只有更高版本通过双架构与 Git 提交校验后才更新。普通分支提交、草稿、预发布和旧版本重跑都不会改变它。需要可重复部署时，请使用明确版本或镜像摘要。
 
-Pushing to `master` runs CI only. To publish, push a commit that passed CI to `release/vX.Y.Z-hy`. First align `X.Y.Z-HY` in `version/version.go`, the image tag in `compose.ghcr.yaml` and the README. Add `docs/releases/vX.Y.Z-hy.md`. Leave Git tag creation to the workflow.
+Ordinary pushes to `main` run CI without creating a new release. To publish, push a commit that passed CI to `release/vX.Y.Z-hy`. First align `X.Y.Z-HY` in `version/version.go`, the image tag in `compose.ghcr.yaml` and the README. Add `docs/releases/vX.Y.Z-hy.md`. Leave Git tag creation to the workflow.
 
 After native amd64 and arm64 container checks pass, the workflow publishes the versioned GHCR image, Git tag and GitHub Release. Check the release branch, existing tags and draft releases before retrying.
 
@@ -262,7 +262,7 @@ File Browser HY is an independently maintained fork of [File Browser][upstream].
 [source]: https://github.com/forthedreamhy/filebrowser/tree/refs/tags/v3.0.0-hy
 [security]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/docs/public-access.zh-CN.md
 [cli]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/docs/cli/filebrowser.md
-[workflow]: https://github.com/forthedreamhy/filebrowser/blob/master/.github/workflows/release-hy.yml
+[workflow]: https://github.com/forthedreamhy/filebrowser/blob/main/.github/workflows/release-hy.yml
 [notices]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/frontend/public/vendor/archive-NOTICES.txt
 [license]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/LICENSE
 [linux64]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy/filebrowser-v3.0.0-hy-linux-amd64.tar.gz
