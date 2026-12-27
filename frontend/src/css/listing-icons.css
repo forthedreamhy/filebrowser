@@ -199,6 +199,7 @@
 /* #0f0 - Spreadsheet/Google */
 
 .file-icons [data-ext=".apk"] i,
+.file-icons [data-ext=".csv"] i,
 .file-icons [data-ext=".dex"] i,
 .file-icons [data-ext=".go"] i,
 .file-icons [data-ext=".ods"] i,
@@ -221,7 +222,6 @@
 .file-icons [data-ext=".ico"] i,
 .file-icons [data-ext=".mp2"] i,
 .file-icons [data-ext=".mp3"] i,
-.file-icons [data-ext=".mp4"] i,
 .file-icons [data-ext=".mpg"] i,
 .file-icons [data-ext=".msi"] i,
 .file-icons [data-ext=".odt"] i,
@@ -247,7 +247,4 @@
 }
 .file-icons [data-dir="true"] i::before {
   content: "folder";
-}
-.file-icons [aria-selected="true"] i {
-  color: var(--iconSecondary);
 }

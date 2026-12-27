@@ -1,0 +1,17 @@
+services:
+  filebrowser:
+    image: ghcr.io/forthedreamhy/filebrowser:v3.0.0-hy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      FB_CACHE_DIR: /config/previews
+    volumes:
+      - files:/srv
+      - config:/config
+      - database:/database
+
+volumes:
+  files:
+  config:
+  database:

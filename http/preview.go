@@ -7,9 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"mime"
 	"net/http"
+	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/gorilla/mux"
+	"github.com/spf13/afero"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/filebrowser/filebrowser/v2/files"
 	"github.com/filebrowser/filebrowser/v2/img"
@@ -34,7 +41,24 @@ type FileCache interface {
 	Delete(ctx context.Context, key string) error
 }
 
+const (
+	maxPendingPreviews = 32
+	previewTimeout     = 10 * time.Second
+)
+
+type imagePreviews struct {
+	svc    ImgService
+	cache  FileCache
+	active chan struct{}
+	jobs   singleflight.Group
+}
+
+func newImagePreviews(svc ImgService, cache FileCache) *imagePreviews {
+	return &imagePreviews{svc: svc, cache: cache, active: make(chan struct{}, maxPendingPreviews)}
+}
+
 func previewHandler(imgSvc ImgService, fileCache FileCache, enableThumbnails, resizePreview bool) handleFunc {
+	previews := newImagePreviews(imgSvc, fileCache)
 	return withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 		if !d.user.Perm.Download {
 			return http.StatusAccepted, nil
@@ -46,79 +70,170 @@ func previewHandler(imgSvc ImgService, fileCache FileCache, enableThumbnails, re
 			return http.StatusBadRequest, err
 		}
 
+		// mux.Vars does not get the canonicalization withUser applies.
+		name := slashClean(vars["path"])
+		// Known image extensions already determine the type. Only sniff other
+		// files so cache hits don't have to open the original image.
+		knownImage := strings.HasPrefix(mime.TypeByExtension(filepath.Ext(name)), "image/")
 		file, err := files.NewFileInfo(&files.FileOptions{
-			Fs: d.user.Fs,
-			// Preview reads its path from mux.Vars, not r.URL.Path, so it does
-			// not get the canonicalization withUser applies.
-			Path:       slashClean(vars["path"]),
+			Fs:         d.user.Fs,
+			Path:       name,
 			Modify:     d.user.Perm.Modify,
-			Expand:     true,
+			Expand:     !knownImage,
 			ReadHeader: d.server.TypeDetectionByHeader,
 			Checker:    d,
 		})
 		if err != nil {
 			return errToStatus(err), err
 		}
+		if knownImage && !file.IsDir && !files.IsNamedPipe(file.Mode) {
+			file.Type = "image"
+		}
 
 		setContentDisposition(w, r, file)
 
 		switch file.Type {
 		case "image":
-			return handleImagePreview(w, r, imgSvc, fileCache, file, previewSize, enableThumbnails, resizePreview)
+			return previews.serve(w, r, file, previewSize, enableThumbnails, resizePreview)
 		default:
 			return http.StatusNotImplemented, fmt.Errorf("can't create preview for %s type", file.Type)
 		}
 	})
 }
 
-func handleImagePreview(
+func (p *imagePreviews) serve(
 	w http.ResponseWriter,
 	r *http.Request,
-	imgSvc ImgService,
-	fileCache FileCache,
 	file *files.FileInfo,
 	previewSize PreviewSize,
 	enableThumbnails, resizePreview bool,
 ) (int, error) {
-	if (previewSize == PreviewSizeBig && !resizePreview) ||
-		(previewSize == PreviewSizeThumb && !enableThumbnails) {
-		return rawFileHandler(w, r, file)
+	if file.Size > img.MaxImageBytes {
+		return http.StatusRequestEntityTooLarge, img.ErrImageTooLarge
+	}
+	// Include active readers and pending cache writes, not only decoders.
+	select {
+	case p.active <- struct{}{}:
+		defer func() { <-p.active }()
+	default:
+		w.Header().Set("Retry-After", "1")
+		return http.StatusServiceUnavailable, nil
 	}
 
-	format, err := imgSvc.FormatFromExtension(file.Extension)
+	if (previewSize == PreviewSizeBig && !resizePreview) ||
+		(previewSize == PreviewSizeThumb && !enableThumbnails) {
+		return originalPreview(w, r, file)
+	}
+
+	format, err := p.svc.FormatFromExtension(file.Extension)
 	// Unsupported extensions directly return the raw data
 	if errors.Is(err, img.ErrUnsupportedFormat) || format == img.FormatGif {
-		return rawFileHandler(w, r, file)
+		return originalPreview(w, r, file)
 	}
 	if err != nil {
 		return errToStatus(err), err
 	}
 
 	cacheKey := previewCacheKey(file, previewSize)
-	resizedImage, ok, err := fileCache.Load(r.Context(), cacheKey)
+	if setFileValidator(w, r, cacheKey) {
+		return 0, nil
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), previewTimeout)
+	defer cancel()
+	resizedImage, err := p.load(ctx, file, previewSize, cacheKey)
+	if errors.Is(err, context.DeadlineExceeded) {
+		w.Header().Set("Retry-After", "1")
+		return http.StatusServiceUnavailable, err
+	}
 	if err != nil {
 		return errToStatus(err), err
 	}
-	if !ok {
-		resizedImage, err = createPreview(imgSvc, fileCache, file, previewSize)
-		if err != nil {
-			return errToStatus(err), err
-		}
-	}
 
-	w.Header().Set("Cache-Control", "private")
+	// Thumbnails are encoded as JPEG even when the source name ends in .png.
+	if previewSize == PreviewSizeThumb && w.Header().Get("Content-Type") == "" {
+		w.Header().Set("Content-Type", "image/jpeg")
+	}
 	http.ServeContent(w, r, file.Name, file.ModTime, bytes.NewReader(resizedImage))
 
 	return 0, nil
 }
 
-func createPreview(imgSvc ImgService, fileCache FileCache,
+// Coalesce only after the caller's own permission and scope checks. The key
+// includes the filesystem root, version and output size.
+func (p *imagePreviews) load(ctx context.Context, file *files.FileInfo, size PreviewSize, key string) ([]byte, error) {
+	for ctx.Err() == nil {
+		value, err, shared := p.jobs.Do(key, func() (any, error) {
+			data, ok, err := p.cache.Load(ctx, key)
+			if err != nil || ok {
+				return data, err
+			}
+			data, err = createPreview(ctx, p.svc, file, size)
+			if err != nil {
+				return nil, err
+			}
+			// Publish before releasing the flight and its admission slot.
+			if err := p.cache.Store(ctx, key, data); err != nil {
+				log.Printf("failed to cache resized image: %T", err)
+			}
+			return data, nil
+		})
+		if shared && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			// The leading request ended. Remaining clients may try again.
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return value.([]byte), ctx.Err()
+	}
+	return nil, ctx.Err()
+}
+
+func originalPreview(w http.ResponseWriter, r *http.Request, file *files.FileInfo) (int, error) {
+	fd, err := file.Fs.Open(file.Path)
+	if err != nil {
+		return errToStatus(err), err
+	}
+	defer fd.Close()
+	reader, err := previewSourceReader(fd)
+	if err != nil {
+		return errToStatus(err), err
+	}
+	// Vector images and browser-only codecs can still be streamed. Apply
+	// dimensions when a registered decoder recognizes the raster.
+	if _, _, err = img.PreviewConfig(reader); errors.Is(err, img.ErrImageTooLarge) {
+		return errToStatus(err), err
+	}
+	if _, err = reader.Seek(0, io.SeekStart); err != nil {
+		return errToStatus(err), err
+	}
+	return serveRawFile(w, r, file, reader)
+}
+
+// Recheck the opened file and pin the maximum readable length even if the
+// file grows after the initial metadata lookup.
+func previewSourceReader(fd afero.File) (*io.SectionReader, error) {
+	info, err := fd.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > img.MaxImageBytes {
+		return nil, img.ErrImageTooLarge
+	}
+	return io.NewSectionReader(fd, 0, info.Size()), nil
+}
+
+func createPreview(ctx context.Context, imgSvc ImgService,
 	file *files.FileInfo, previewSize PreviewSize) ([]byte, error) {
 	fd, err := file.Fs.Open(file.Path)
 	if err != nil {
 		return nil, err
 	}
 	defer fd.Close()
+	reader, err := previewSourceReader(fd)
+	if err != nil {
+		return nil, err
+	}
 
 	var (
 		width   int
@@ -140,20 +255,13 @@ func createPreview(imgSvc ImgService, fileCache FileCache,
 	}
 
 	buf := &bytes.Buffer{}
-	if err := imgSvc.Resize(context.Background(), fd, width, height, buf, options...); err != nil {
+	if err := imgSvc.Resize(ctx, reader, width, height, buf, options...); err != nil {
 		return nil, err
 	}
-
-	go func() {
-		cacheKey := previewCacheKey(file, previewSize)
-		if err := fileCache.Store(context.Background(), cacheKey, buf.Bytes()); err != nil {
-			fmt.Printf("failed to cache resized image: %v", err)
-		}
-	}()
 
 	return buf.Bytes(), nil
 }
 
 func previewCacheKey(f *files.FileInfo, previewSize PreviewSize) string {
-	return fmt.Sprintf("%x%x%x", f.RealPath(), f.ModTime.Unix(), previewSize)
+	return fileVariantKey(f, "preview-"+previewSize.String())
 }

@@ -1,17 +1,19 @@
 <template>
   <div
     id="previewer"
-    @touchmove.prevent.stop
-    @wheel.prevent.stop
+    @touchmove="onScroll"
+    @wheel="onScroll"
     @mousemove="toggleNavigation"
     @touchstart="toggleNavigation"
   >
-    <header-bar v-if="isPdf || isEpub || isCsv || showNav">
+    <header-bar v-if="showHeader" transparent>
       <action icon="close" :label="$t('buttons.close')" @action="close()" />
       <title>{{ name }}</title>
       <action
         :disabled="layoutStore.loading"
-        v-if="isResizeEnabled && fileStore.req?.type === 'image'"
+        v-if="
+          isResizeEnabled && !unavailable && fileStore.req?.type === 'image'
+        "
         :icon="fullSize ? 'photo_size_select_large' : 'hd'"
         @action="toggleSize"
       />
@@ -26,7 +28,9 @@
         />
         <action
           :disabled="layoutStore.loading"
-          v-if="isCsv && authStore.user?.perm.modify"
+          v-if="
+            (isCsv || isMarkdown) && !unavailable && authStore.user?.perm.modify
+          "
           icon="edit_note"
           :label="t('buttons.editAsText')"
           @action="editAsText"
@@ -74,64 +78,66 @@
     </div>
     <template v-else>
       <div class="preview">
-        <div v-if="isEpub" class="epub-reader">
-          <vue-reader
-            :location="location"
-            :url="previewUrl"
-            :get-rendition="getRendition"
-            :epubInitOptions="{
-              requestCredentials: true,
-            }"
-            :epubOptions="{
-              allowPopups: true,
-            }"
-            @update:location="locationChange"
+        <template v-if="!unavailable">
+          <EpubViewer v-if="isEpub" :key="previewUrl" :url="previewUrl" />
+          <CsvViewer v-else-if="isCsv" :content="csvContent" />
+          <ExtendedImage
+            v-else-if="fileStore.req?.type == 'image'"
+            :src="previewUrl"
           />
-          <div class="size">
-            <button
-              @click="changeSize(Math.max(100, size - 10))"
-              class="reader-button"
-            >
-              <i class="material-icons">remove</i>
-            </button>
-            <button
-              @click="changeSize(Math.min(150, size + 10))"
-              class="reader-button"
-            >
-              <i class="material-icons">add</i>
-            </button>
-            <span>{{ size }}%</span>
-          </div>
-        </div>
-        <CsvViewer v-else-if="isCsv" :content="csvContent" :error="csvError" />
-        <ExtendedImage
-          v-else-if="fileStore.req?.type == 'image'"
-          :src="previewUrl"
-        />
-        <audio
-          v-else-if="fileStore.req?.type == 'audio'"
-          ref="player"
-          :src="previewUrl"
-          controls
-          :autoplay="autoPlay"
-          @play="autoPlay = true"
-        ></audio>
-        <VideoPlayer
-          v-else-if="fileStore.req?.type == 'video'"
-          ref="player"
-          :source="previewUrl"
-          :subtitles="subtitles"
-          :options="videoOptions"
-        >
-        </VideoPlayer>
-        <object v-else-if="isPdf" class="pdf" :data="previewUrl"></object>
-        <div v-else-if="fileStore.req?.type == 'blob'" class="info">
+          <audio
+            v-else-if="fileStore.req?.type == 'audio'"
+            ref="player"
+            :src="previewUrl"
+            controls
+            :autoplay="autoPlay"
+            @play="autoPlay = true"
+          ></audio>
+          <VideoPlayer
+            v-else-if="fileStore.req?.type == 'video'"
+            :key="previewUrl"
+            ref="player"
+            :source="previewUrl"
+            :subtitles="subtitles"
+            :options="videoOptions"
+          >
+          </VideoPlayer>
+          <object
+            v-else-if="isPdf"
+            class="pdf"
+            :key="previewUrl"
+            :data="previewUrl"
+            :aria-label="name"
+          >
+            <div class="info">
+              <p>{{ t("files.noPreview") }}</p>
+              <a
+                class="button"
+                :href="previewUrl"
+                target="_blank"
+                rel="noopener"
+                >{{ t("buttons.openFile") }}</a
+              >
+            </div>
+          </object>
+          <PresentationViewer v-else-if="format?.kind === 'presentation'" />
+          <WordViewer v-else-if="format?.kind === 'word'" />
+          <SpreadsheetViewer v-else-if="format?.kind === 'spreadsheet'" />
+          <ArchiveViewer v-else-if="format?.kind === 'archive'" />
+          <MarkdownViewer v-else-if="isMarkdown" />
+        </template>
+        <div v-else class="info" role="status">
           <div class="title">
             <i class="material-icons">feedback</i>
-            {{ $t("files.noPreview") }}
+            {{ unavailable }}
           </div>
-          <div>
-            <a target="_blank" :href="downloadUrl" class="button button--flat">
+          <div v-if="authStore.user?.perm.download">
+            <a
+              target="_blank"
+              rel="noopener"
+              :href="downloadUrl"
+              class="button button--flat"
+            >
               <div>
                 <i class="material-icons">file_download</i
                 >{{ $t("buttons.download") }}
@@ -139,9 +145,10 @@
             </a>
             <a
               target="_blank"
+              rel="noopener"
               :href="previewUrl"
               class="button button--flat"
-              v-if="!fileStore.req?.isDir"
+              v-if="!fileStore.req?.isDir && fileStore.req?.type !== 'image'"
             >
               <div>
                 <i class="material-icons">open_in_new</i
@@ -173,13 +180,12 @@
     >
       <i class="material-icons">chevron_right</i>
     </button>
-    <link rel="prefetch" :href="previousRaw" />
-    <link rel="prefetch" :href="nextRaw" />
+    <link v-if="previousRaw" rel="prefetch" :href="previousRaw" />
+    <link v-if="nextRaw" rel="prefetch" :href="nextRaw" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { useStorage } from "@vueuse/core";
 import { useAuthStore } from "@/stores/auth";
 import { useFileStore } from "@/stores/file";
 import { useLayoutStore } from "@/stores/layout";
@@ -191,79 +197,91 @@ import url from "@/utils/url";
 import { throttle } from "lodash-es";
 import HeaderBar from "@/components/header/HeaderBar.vue";
 import Action from "@/components/header/Action.vue";
-import ExtendedImage from "@/components/files/ExtendedImage.vue";
-import VideoPlayer from "@/components/files/VideoPlayer.vue";
-import CsvViewer from "@/components/files/CsvViewer.vue";
-import { VueReader } from "vue-reader";
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  documentFormat,
+  exceedsPreviewLimit,
+  imageLimitBytes,
+  imageLimitMB,
+} from "@/utils/preview";
+import { epubLimitMB } from "@/utils/previewBuffer";
+import {
+  type AsyncComponentLoader,
+  type Component,
+  computed,
+  defineAsyncComponent,
+  h,
+  inject,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
 import { useRoute, useRouter } from "vue-router";
-import type { Rendition } from "epubjs";
-import { getTheme } from "@/utils/theme";
 import { useI18n } from "vue-i18n";
 
-// CSV file size limit for preview (5MB)
-// Prevents browser memory issues with large files
-const CSV_MAX_SIZE = 5 * 1024 * 1024;
+const { t } = useI18n();
 
-const location = useStorage("book-progress", 0, undefined, {
-  serializer: {
-    read: (v) => JSON.parse(v),
-    write: (v) => JSON.stringify(v),
-  },
-});
-const size = useStorage("book-size", 120, undefined, {
-  serializer: {
-    read: (v) => JSON.parse(v),
-    write: (v) => JSON.stringify(v),
-  },
-});
-
-const locationChange = (epubcifi: number) => {
-  location.value = epubcifi;
-};
-let rendition: Rendition | null = null;
-const changeSize = (val: number) => {
-  size.value = val;
-  rendition?.themes.fontSize(`${val}%`);
-};
-
-const getRendition = (_rendition: Rendition) => {
-  rendition = _rendition;
-  switch (getTheme()) {
-    case "dark": {
-      rendition.themes.override("color", "rgba(255, 255, 255, 0.6)");
-      break;
-    }
-    case "light": {
-      rendition.themes.override("color", "rgb(111, 111, 111)");
-      break;
-    }
-  }
-  rendition.themes.registerRules("h2Transparent", {
-    "h1,h2,h3,h4": {
-      "background-color": "transparent !important",
-    },
+function lazyViewer<T extends Component>(loader: AsyncComponentLoader<T>) {
+  return defineAsyncComponent({
+    loader,
+    loadingComponent: () =>
+      h(
+        "div",
+        { class: "spinner", role: "status", "aria-label": t("files.loading") },
+        ["bounce1", "bounce2", "bounce3"].map((name) =>
+          h("div", { class: name })
+        )
+      ),
+    errorComponent: () =>
+      h("div", { class: "info", role: "alert" }, t("files.previewFailed")),
   });
-  rendition?.themes.fontSize(`${size.value}%`);
-  rendition.themes.select("h2Transparent");
-  rendition.themes.override("background-color", "transparent", true);
-};
+}
+
+const ExtendedImage = lazyViewer(
+  () => import("@/components/files/ExtendedImage.vue")
+);
+const VideoPlayer = lazyViewer(
+  () => import("@/components/files/VideoPlayer.vue")
+);
+const CsvViewer = lazyViewer(() => import("@/components/files/CsvViewer.vue"));
+const EpubViewer = lazyViewer(
+  () => import("@/components/files/EpubViewer.vue")
+);
+const PresentationViewer = lazyViewer(
+  () => import("@/components/files/PresentationViewer.vue")
+);
+const WordViewer = lazyViewer(
+  () => import("@/components/files/WordViewer.vue")
+);
+const SpreadsheetViewer = lazyViewer(
+  () => import("@/components/files/SpreadsheetViewer.vue")
+);
+const ArchiveViewer = lazyViewer(
+  () => import("@/components/files/ArchiveViewer.vue")
+);
+const MarkdownViewer = lazyViewer(
+  () => import("@/components/files/MarkdownViewer.vue")
+);
 
 const mediaTypes: ResourceType[] = ["image", "video", "audio", "blob"];
 
-const previousLink = ref<string>("");
-const nextLink = ref<string>("");
-const listing = ref<ResourceItem[] | null>(null);
+const previousItem = shallowRef<ResourceItem>();
+const nextItem = shallowRef<ResourceItem>();
+const listing = shallowRef<ResourceItem[] | null>(null);
+let listingController: AbortController | undefined;
+let listingPath = "";
 const name = ref<string>("");
 const fullSize = ref<boolean>(false);
 const showNav = ref<boolean>(true);
 const navTimeout = ref<null | number>(null);
 const hoverNav = ref<boolean>(false);
 const autoPlay = ref<boolean>(false);
-const previousRaw = ref<string>("");
-const nextRaw = ref<string>("");
-const csvContent = ref<ArrayBuffer | string>("");
-const csvError = ref<string>("");
+const previousRaw = computed(() => prefetchUrl(previousItem.value));
+const nextRaw = computed(() => prefetchUrl(nextItem.value));
+const csvContent = computed(
+  () => fileStore.req?.rawContent ?? fileStore.req?.content ?? ""
+);
 
 const player = ref<HTMLVideoElement | HTMLAudioElement | null>(null);
 
@@ -272,15 +290,10 @@ const $showError = inject<IToastError>("$showError")!;
 const authStore = useAuthStore();
 const fileStore = useFileStore();
 const layoutStore = useLayoutStore();
-
-const { t } = useI18n();
-
 const route = useRoute();
 const router = useRouter();
-
-const hasPrevious = computed(() => previousLink.value !== "");
-
-const hasNext = computed(() => nextLink.value !== "");
+const hasPrevious = computed(() => !!previousItem.value);
+const hasNext = computed(() => !!nextItem.value);
 
 const downloadUrl = computed(() =>
   fileStore.req ? api.getDownloadURL(fileStore.req, false) : ""
@@ -306,14 +319,46 @@ const previewUrl = computed(() => {
   return api.getDownloadURL(fileStore.req, true);
 });
 
-const isPdf = computed(() => fileStore.req?.extension.toLowerCase() == ".pdf");
-const isEpub = computed(
-  () => fileStore.req?.extension.toLowerCase() == ".epub"
-);
-const isCsv = computed(
+const format = computed(() => documentFormat(fileStore.req?.extension));
+const unavailable = computed(() => {
+  const file = fileStore.req;
+  if (!authStore.user?.perm.download) return t("errors.forbidden");
+  if (file?.type === "image" && file.size > imageLimitBytes)
+    return t("files.previewTooLarge", { limit: imageLimitMB });
+  if (file && isEpub.value && file.size > epubLimitMB * 1024 * 1024)
+    return t("files.previewTooLarge", { limit: epubLimitMB });
+  if (file && exceedsPreviewLimit(file.extension, file.size)) {
+    return t("files.previewTooLarge", { limit: format.value?.limitMB });
+  }
+  if (
+    !format.value &&
+    !isEpub.value &&
+    !isPdf.value &&
+    !["audio", "video", "image"].includes(file?.type ?? "")
+  )
+    return t("files.noPreview");
+  return "";
+});
+const isPdf = computed(
   () =>
-    fileStore.req?.extension.toLowerCase() == ".csv" &&
-    fileStore.req.size <= CSV_MAX_SIZE
+    fileStore.req?.type === "pdf" ||
+    fileStore.req?.extension.toLowerCase() === ".pdf"
+);
+const isEpub = computed(
+  () => fileStore.req?.extension.toLowerCase() === ".epub"
+);
+const isCsv = computed(() => format.value?.kind === "csv");
+const isMarkdown = computed(() => format.value?.kind === "markdown");
+const showHeader = computed(
+  () =>
+    showNav.value ||
+    isPdf.value ||
+    isEpub.value ||
+    !!format.value ||
+    !!unavailable.value
+);
+const isInteractiveViewer = computed(
+  () => !!format.value && !isCsv.value && !isMarkdown.value
 );
 
 const isResizeEnabled = computed(() => resizePreview);
@@ -329,21 +374,36 @@ const videoOptions = computed(() => {
   return { autoplay: autoPlay.value };
 });
 
-watch(route, () => {
-  updatePreview();
-  toggleNavigation();
-});
+watch(
+  () => route.path,
+  () => {
+    if (route.name !== "Files" || route.path.endsWith("/")) {
+      listingController?.abort();
+      return;
+    }
+    updatePreview();
+    toggleNavigation();
+  }
+);
 
-// Specify hooks
-onMounted(async () => {
+onMounted(() => {
   window.addEventListener("keydown", key);
-  listing.value = fileStore.oldReq?.items ?? null;
+  const previous = fileStore.oldReq;
+  if (previous?.isDir) {
+    listingPath = previous.url.replace(/\/$/, "");
+    listing.value = previous.items;
+  }
   updatePreview();
+  if (format.value || isEpub.value || isPdf.value) toggleNavigation();
 });
 
-onBeforeUnmount(() => window.removeEventListener("keydown", key));
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", key);
+  listingController?.abort();
+  toggleNavigation.cancel();
+  if (navTimeout.value) clearTimeout(navTimeout.value);
+});
 
-// Specify methods
 const deleteFile = () => {
   layoutStore.showHover({
     prompt: "delete",
@@ -353,7 +413,7 @@ const deleteFile = () => {
       }
 
       const index = listing.value.findIndex((item) => item.name == name.value);
-      listing.value.splice(index, 1);
+      if (index >= 0) listing.value.splice(index, 1);
 
       if (hasNext.value) {
         next();
@@ -371,32 +431,40 @@ const deleteFile = () => {
 
 const prev = () => {
   hoverNav.value = false;
-  router.replace({ path: previousLink.value });
+  if (previousItem.value) router.replace({ path: previousItem.value.url });
 };
 
 const next = () => {
   hoverNav.value = false;
-  router.replace({ path: nextLink.value });
+  if (nextItem.value) router.replace({ path: nextItem.value.url });
 };
 
 const key = (event: KeyboardEvent) => {
-  if (layoutStore.currentPrompt !== null) {
+  if (event.defaultPrevented || layoutStore.currentPrompt !== null) {
     return;
   }
-  // When previewing a video, let arrow keys fall through to video.js for
-  // seeking instead of switching to the prev/next file. Enter still advances.
+  if (
+    event.key !== "Escape" &&
+    event.target instanceof Element &&
+    event.target.closest(
+      "input, textarea, select, button, a, audio, [contenteditable=true]"
+    )
+  )
+    return;
+  // 当查看器自身需要消费键盘事件（视频进度、PPT/Word/Excel/压缩包翻页）
+  // 时，不要把方向键和 Enter 占用来切换文件。
   const isVideo = fileStore.req?.type === "video";
+  const captureNavigation =
+    !isVideo && !isInteractiveViewer.value && !isEpub.value;
   if (event.which === 13) {
-    // enter
-    if (hasNext.value) next();
+    // enter — 播放器本身不消费 Enter，保留上游“切换到下一个文件”的行为。
+    if ((captureNavigation || isVideo) && hasNext.value) next();
   } else if (event.which === 39) {
     // right arrow
-    if (isVideo) return;
-    if (hasNext.value) next();
+    if (captureNavigation && hasNext.value) next();
   } else if (event.which === 37) {
     // left arrow
-    if (isVideo) return;
-    if (hasPrevious.value) prev();
+    if (captureNavigation && hasPrevious.value) prev();
   } else if (event.which === 27) {
     // esc
     close();
@@ -407,71 +475,53 @@ const updatePreview = async () => {
     autoPlay.value = false;
   }
 
-  const dirs = route.fullPath.split("/");
-  name.value = decodeURIComponent(dirs[dirs.length - 1]);
-
-  // Load CSV content if it's a CSV file
-  if (isCsv.value && fileStore.req) {
-    csvContent.value = "";
-    csvError.value = "";
-
-    if (fileStore.req.size > CSV_MAX_SIZE) {
-      csvError.value = t("files.csvTooLarge");
-    } else {
-      if (fileStore.req.rawContent != null) {
-        csvContent.value = fileStore.req.rawContent;
-      } else {
-        csvContent.value = fileStore.req.content ?? "";
-      }
-    }
-  }
-
-  if (!listing.value) {
+  const parent = url.removeLastDir(route.path);
+  name.value = decodeURIComponent(route.path.split("/").pop() || "");
+  previousItem.value = nextItem.value = undefined;
+  if (parent !== listingPath || !listing.value) {
+    listing.value = null;
+    listingPath = parent;
+    listingController?.abort();
+    listingController = new AbortController();
+    const { signal } = listingController;
     try {
-      const path = url.removeLastDir(route.path);
-      const res = await api.fetch(path);
+      const res = await api.fetch(parent, signal);
+      if (signal.aborted) return;
       listing.value = res.items;
-    } catch (e: any) {
-      $showError(e);
+    } catch (error) {
+      if (!signal.aborted && error instanceof Error) $showError(error);
+      return;
     }
   }
-
-  previousLink.value = "";
-  nextLink.value = "";
-  if (listing.value) {
-    for (let i = 0; i < listing.value.length; i++) {
-      if (listing.value[i].name !== name.value) {
-        continue;
-      }
-
-      for (let j = i - 1; j >= 0; j--) {
-        if (mediaTypes.includes(listing.value[j].type)) {
-          previousLink.value = listing.value[j].url;
-          previousRaw.value = prefetchUrl(listing.value[j]);
-          break;
-        }
-      }
-      for (let j = i + 1; j < listing.value.length; j++) {
-        if (mediaTypes.includes(listing.value[j].type)) {
-          nextLink.value = listing.value[j].url;
-          nextRaw.value = prefetchUrl(listing.value[j]);
-          break;
-        }
-      }
-
-      return;
+  const items = listing.value;
+  const index = items.findIndex((item) => item.name === name.value);
+  if (index < 0) return;
+  for (let i = index - 1; i >= 0; i--) {
+    if (mediaTypes.includes(items[i].type)) {
+      previousItem.value = items[i];
+      break;
+    }
+  }
+  for (let i = index + 1; i < items.length; i++) {
+    if (mediaTypes.includes(items[i].type)) {
+      nextItem.value = items[i];
+      break;
     }
   }
 };
 
-const prefetchUrl = (item: ResourceItem) => {
-  if (item.type !== "image") {
+const prefetchUrl = (item?: ResourceItem) => {
+  if (
+    layoutStore.loading ||
+    fileStore.req?.type !== "image" ||
+    unavailable.value ||
+    item?.type !== "image" ||
+    item.size > imageLimitBytes ||
+    fullSize.value ||
+    !resizePreview
+  )
     return "";
-  }
-
-  return fullSize.value
-    ? api.getDownloadURL(item, true)
-    : api.getPreviewURL(item, "big");
+  return api.getPreviewURL(item, "big");
 };
 
 const toggleSize = () => (fullSize.value = !fullSize.value);
@@ -484,7 +534,7 @@ const toggleNavigation = throttle(function () {
   }
 
   navTimeout.value = window.setTimeout(() => {
-    showNav.value = false || hoverNav.value;
+    showNav.value = hoverNav.value;
     navTimeout.value = null;
   }, 1500);
 }, 500);
@@ -492,6 +542,12 @@ const toggleNavigation = throttle(function () {
 const close = () => {
   const uri = url.removeLastDir(route.path) + "/";
   router.push({ path: uri });
+};
+
+const onScroll = (event: WheelEvent | TouchEvent) => {
+  if (format.value || isEpub.value || isPdf.value) return;
+  event.preventDefault();
+  event.stopPropagation();
 };
 
 const download = () => window.open(downloadUrl.value);

@@ -2,12 +2,10 @@
   outline: 0;
   border: 0;
   padding: 0.5em 1em;
-  border-radius: 0.1em;
+  border-radius: 0.5rem;
   cursor: pointer;
   background: var(--blue);
   color: white;
-  border: 1px solid var(--divider);
-  box-shadow: 0 0 5px var(--divider);
   transition: 0.1s ease all;
 }
 
@@ -30,7 +28,7 @@
 }
 
 .button--flat {
-  color: var(--dark-blue);
+  color: var(--accent-text);
   background: transparent;
   box-shadow: 0 0 0;
   border: 0;
@@ -46,7 +44,7 @@
 }
 
 .button--flat.button--grey {
-  color: #6f6f6f;
+  color: var(--textPrimary);
 }
 
 .button[disabled] {

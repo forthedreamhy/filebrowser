@@ -30,6 +30,11 @@
               {{ t("settings.userManagement") }}
             </li></router-link
           >
+          <router-link to="/settings/teams" v-if="user?.perm.admin"
+            ><li :class="{ active: $route.name === 'Teams' }">
+              {{ t("settings.teamManagement") }}
+            </li></router-link
+          >
         </ul>
       </div>
     </div>

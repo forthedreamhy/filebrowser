@@ -97,9 +97,12 @@ func TestExpiredTokenNeedsProxyAssertion(t *testing.T) {
 		t.Fatalf("failed to save auther: %v", err)
 	}
 
+	_, session := startTestSession(t, st, 1)
 	expired := &authToken{
-		User: userInfo{ID: 1, Username: "u", Perm: perm},
+		SessionID: session.ID,
+		User:      userInfo{ID: 1, Username: "u", Perm: perm},
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        session.TokenID,
 			IssuedAt:  jwt.NewNumericDate(time.Now().Add(-2 * time.Hour)),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(-time.Hour)),
 		},
@@ -144,8 +147,19 @@ func TestExpiredTokenNeedsProxyAssertion(t *testing.T) {
 	})
 
 	t.Run("valid token needs no assertion", func(t *testing.T) {
-		if rec := get(signToken(t, perm, key), ""); rec.Code != http.StatusOK {
+		if rec := get(signToken(t, st, key), ""); rec.Code != http.StatusOK {
 			t.Errorf("valid token = %d, body=%q; want 200", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("a pre-upgrade token needs a fresh login", func(t *testing.T) {
+		valid := &authToken{User: userInfo{ID: 1}, RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))}}
+		legacy, err := jwt.NewWithClaims(jwt.SigningMethodHS256, valid).SignedString(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec := get(legacy, "u"); rec.Code != http.StatusUnauthorized {
+			t.Error("token without a server session accepted")
 		}
 	})
 }

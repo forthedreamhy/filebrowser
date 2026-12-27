@@ -3,10 +3,11 @@
     <component
       :is="element"
       :to="base || ''"
-      :aria-label="t('files.home')"
-      :title="t('files.home')"
+      :aria-label="homeLabel || t('files.home')"
+      :title="homeLabel || t('files.home')"
     >
       <i class="material-icons">home</i>
+      <span v-if="homeLabel">{{ homeLabel }}</span>
     </component>
 
     <span v-for="(link, index) in items" :key="index">
@@ -15,6 +16,7 @@
       >
       <component :is="element" :to="link.url">{{ link.name }}</component>
     </span>
+    <slot />
   </div>
 </template>
 
@@ -30,6 +32,7 @@ const route = useRoute();
 const props = defineProps<{
   base: string;
   noLink?: boolean;
+  homeLabel?: string;
 }>();
 
 const items = computed(() => {

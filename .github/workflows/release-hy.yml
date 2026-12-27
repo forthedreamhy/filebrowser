@@ -1,0 +1,112 @@
+name: Publish File Browser HY
+
+on:
+  push:
+    branches:
+      - 'release/v*-hy'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-hy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/forthedreamhy/filebrowser
+
+jobs:
+  build:
+    if: github.repository == 'forthedreamhy/filebrowser'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check release inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=${GITHUB_REF_NAME#release/}
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-hy$ ]]
+          test -s "docs/releases/$tag.md"
+          grep -Fxq "    image: $IMAGE:$tag" compose.ghcr.yaml
+          docker compose -f compose.ghcr.yaml config --quiet
+          count=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" \
+            --jq "[.[] | select(.ref == \"refs/tags/$tag\")] | length")
+          test "$count" = 0 || { echo "Tag $tag already exists"; exit 1; }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.x'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.x'
+      - name: Test and build
+        run: |
+          test "$(pnpm --version)" = "10.33.4"
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir frontend run test
+          pnpm --dir frontend run build
+          go test -mod=readonly ./... -count=1 -timeout=5m
+          bash .github/scripts/build-hy.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: hy-${{ matrix.arch }}
+          path: dist/hy/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: hy-*
+          merge-multiple: true
+      - name: Publish verified images and release files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=${GITHUB_REF_NAME#release/}
+          assets=("filebrowser-$tag-linux-amd64.tar.gz" "filebrowser-$tag-linux-arm64.tar.gz"
+                  "filebrowser-$tag-windows-amd64.zip" compose.ghcr.yaml)
+          sha256sum "${assets[@]}" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          sources=()
+          for arch in amd64 arm64; do
+            docker load -i "$arch.tar.gz"
+            ref="$IMAGE:$GITHUB_SHA-$arch"
+            docker push "$ref"
+            sources+=("$ref")
+          done
+          docker buildx imagetools create --tag "$IMAGE:$tag" "${sources[@]}"
+          docker buildx imagetools inspect --raw "$IMAGE:$tag" |
+            jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64","arm64"]'
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "File Browser HY $tag" --notes-file notes.md "${assets[@]}" SHA256SUMS

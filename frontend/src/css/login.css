@@ -1,5 +1,7 @@
 #login {
-  background: var(--surfacePrimary);
+  background: var(--background);
+  display: flex;
+  overflow: auto;
   position: fixed;
   top: 0;
   left: 0;
@@ -8,29 +10,48 @@
 }
 
 #login img {
-  width: 4em;
-  height: 4em;
+  width: 3.5em;
+  height: 3.5em;
   margin: 0 auto;
   display: block;
 }
 
 #login h1 {
   text-align: center;
-  font-size: 2.5em;
-  margin: 0.4em 0 0.67em;
+  font-size: 1.75em;
+  margin: 0.5em 0 1em;
+  overflow-wrap: anywhere;
 }
 
 #login form {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  max-width: 16em;
-  width: 90%;
+  margin: auto;
+  width: min(24rem, 94%);
+  padding: 2rem clamp(1rem, 5vw, 2rem);
+  background: var(--surfacePrimary);
+  border: 1px solid var(--borderPrimary);
+  border-radius: 1rem;
+  box-shadow: var(--popup-shadow);
+}
+
+#login .input,
+#login .button {
+  padding: 0.85em 1em;
+  margin-block: 0.875em 0;
+}
+
+#login .button {
+  font-weight: 500;
+  margin-top: 1.5em;
+}
+
+#login .button:focus-visible {
+  outline: 2px solid var(--icon-blue);
+  outline-offset: 3px;
 }
 
 #login.recaptcha form {
-  min-width: 304px;
+  min-width: min(100%, 370px);
+  padding-inline: clamp(0px, (100vw - 306px) / 2, 2rem);
 }
 
 #login #recaptcha {
@@ -66,7 +87,7 @@
 #login p {
   cursor: pointer;
   text-align: right;
-  color: var(--blue);
+  color: var(--accent-text);
   text-transform: lowercase;
   font-weight: 500;
   font-size: 0.9rem;

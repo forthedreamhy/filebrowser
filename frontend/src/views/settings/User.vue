@@ -59,7 +59,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { StatusError } from "@/api/utils";
 import { authMethod } from "@/utils/constants";
-import { logout } from "@/utils/auth";
+import { logoutLocal, sameSession } from "@/utils/auth";
 
 const error = ref<StatusError>();
 const originalUser = ref<IUser>();
@@ -144,9 +144,11 @@ const deleteUser = async (currentPassword: string) => {
     return false;
   }
   try {
+    const { jwt } = authStore;
     await api.remove(user.value.id, currentPassword);
+    if (!sameSession(jwt, authStore.jwt)) return true;
     if (user.value.id == authStore.user?.id) {
-      logout();
+      logoutLocal();
     } else {
       router.push({ path: "/settings/users" });
     }
@@ -196,16 +198,29 @@ const send = async (currentPassword: string) => {
       router.push({ path: loc || "/settings/users" });
       $showSuccess(t("settings.userCreated"));
     } else {
+      const { jwt } = authStore;
       await api.update(user.value, ["all"], currentPassword);
 
-      if (user.value.id === authStore.user?.id) {
-        authStore.updateUser(user.value);
+      if (
+        user.value.id === authStore.user?.id &&
+        sameSession(jwt, authStore.jwt)
+      ) {
+        if (user.value.password) logoutLocal();
+        else authStore.updateUser(user.value);
       }
 
       $showSuccess(t("settings.userUpdated"));
     }
   } catch (e: any) {
-    $showError(e);
+    if (
+      e instanceof StatusError &&
+      e.status === 400 &&
+      e.message.includes("invalid team scope")
+    ) {
+      $showError(t("errors.invalidTeamScope"), false);
+    } else {
+      $showError(e);
+    }
   }
 };
 </script>

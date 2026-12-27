@@ -1,5 +1,6 @@
 interface IUser {
   id: number;
+  teamID?: number;
   username: string;
   password: string;
   scope: string;
@@ -15,6 +16,13 @@ interface IUser {
   viewMode: ViewModeType;
   sorting?: Sorting;
   aceEditorTheme: string;
+}
+
+interface ITeam {
+  id: number;
+  name: string;
+  scope: string;
+  members: Array<{ userID: number; readOnly: boolean }>;
 }
 
 type ViewModeType = "list" | "mosaic" | "mosaic gallery";

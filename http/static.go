@@ -57,7 +57,7 @@ func handleWithStaticData(w http.ResponseWriter, _ *http.Request, d *data, fSys 
 		_, err := os.Stat(fPath)
 
 		if err != nil && !os.IsNotExist(err) {
-			log.Printf("couldn't load custom styles: %v", err)
+			log.Printf("couldn't load custom styles: %T", err)
 		}
 
 		if err == nil {
@@ -110,7 +110,6 @@ func getStaticHandlers(store *storage.Storage, server *settings.Server, assetsFs
 		}
 
 		w.Header().Set("x-xss-protection", "1; mode=block")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 		return handleWithStaticData(w, r, d, assetsFs, "public/index.html", "text/html; charset=utf-8")
 	}, "", store, server)
 
@@ -125,14 +124,13 @@ func getStaticHandlers(store *storage.Storage, server *settings.Server, assetsFs
 
 		const maxAge = 86400 // 1 day
 		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%v", maxAge))
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 
 		if d.settings.Branding.Files != "" {
 			if strings.HasPrefix(r.URL.Path, "img/") {
 				fPath := filepath.Join(d.settings.Branding.Files, r.URL.Path)
 				_, err := os.Stat(fPath)
 				if err != nil && !os.IsNotExist(err) {
-					log.Printf("could not load branding file override: %v", err)
+					log.Printf("could not load branding file override: %T", err)
 				} else if err == nil {
 					http.ServeFile(w, r, fPath)
 					return 0, nil
@@ -153,6 +151,11 @@ func getStaticHandlers(store *storage.Storage, server *settings.Server, assetsFs
 			return http.StatusNotFound, err
 		}
 		defer f.Close()
+
+		// Only the bundled archive worker needs to compile the local decoder.
+		if strings.HasPrefix(r.URL.Path, "assets/archive.worker-") {
+			w.Header().Set("Content-Security-Policy", `default-src 'self'; script-src 'self' 'wasm-unsafe-eval';`)
+		}
 
 		acceptEncoding := r.Header.Get("Accept-Encoding")
 		if strings.Contains(acceptEncoding, "gzip") {

@@ -53,6 +53,8 @@ filebrowser [flags]
   -a, --address string                 address to listen on (default "127.0.0.1")
   -b, --baseURL string                 base url
       --cacheDir string                file cache directory (disabled if empty)
+      --cacheMaxAge string             maximum preview cache age since generation (e.g. 24h) (default "720h")
+      --cacheMaxSizeMB int             maximum disk preview cache size in MiB (default 1024)
   -t, --cert string                    tls certificate
   -c, --config string                  config file path
   -d, --database string                database path (default "./filebrowser.db")

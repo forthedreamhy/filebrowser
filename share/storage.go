@@ -15,7 +15,7 @@ type StorageBackend interface {
 	Gets(path string, id uint) ([]*Link, error)
 	Save(s *Link) error
 	Delete(hash string) error
-	DeleteWithPathPrefix(path string, userID uint) error
+	DeleteWithPathPrefix(path string, userID, teamID uint, scope string) error
 }
 
 // Storage is a storage.
@@ -120,6 +120,6 @@ func (s *Storage) Delete(hash string) error {
 	return s.back.Delete(hash)
 }
 
-func (s *Storage) DeleteWithPathPrefix(path string, userID uint) error {
-	return s.back.DeleteWithPathPrefix(path, userID)
+func (s *Storage) DeleteWithPathPrefix(path string, userID, teamID uint, scope string) error {
+	return s.back.DeleteWithPathPrefix(path, userID, teamID, scope)
 }

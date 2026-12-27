@@ -3,6 +3,7 @@ package fbhttp
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -103,6 +104,16 @@ var rawHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) 
 	return rawDirHandler(w, r, d, file)
 })
 
+// The directory separators are already "/". A literal backslash in a
+// POSIX filename must not become a separator when extracted on Windows.
+func archiveEntryName(slashPath string) (string, error) {
+	name := strings.ReplaceAll(slashPath, "\\", "_")
+	if cleaned := gopath.Clean("/" + name); cleaned != "/"+name {
+		return "", fmt.Errorf("refusing unsafe archive entry name: %q", name)
+	}
+	return name, nil
+}
+
 func getFiles(d *data, path, commonPath string) ([]archives.FileInfo, error) {
 	if !d.Check(path) {
 		return nil, nil
@@ -116,21 +127,11 @@ func getFiles(d *data, path, commonPath string) ([]archives.FileInfo, error) {
 	var archiveFiles []archives.FileInfo
 
 	if path != commonPath {
-		nameInArchive := strings.TrimPrefix(path, commonPath)
-		nameInArchive = strings.TrimPrefix(nameInArchive, string(filepath.Separator))
-		nameInArchive = filepath.ToSlash(nameInArchive)
-		// A backslash is a legal filename character on POSIX hosts, so it can
-		// reach here verbatim. Rewriting it to the path separator "/" would
-		// manufacture a traversal sequence (e.g. "..\..\x" -> "../../x") that
-		// escapes the extraction directory on the victim's machine, while
-		// leaving it as "\" lets Windows extractors treat it as a separator.
-		// Neutralize it to an inert character instead of turning it into one.
-		nameInArchive = strings.ReplaceAll(nameInArchive, "\\", "_")
-
-		// Defense in depth: never emit an archive entry whose path escapes the
-		// archive root, regardless of how the name was produced.
-		if cleaned := gopath.Clean("/" + nameInArchive); cleaned != "/"+nameInArchive {
-			return nil, fmt.Errorf("refusing unsafe archive entry name: %q", nameInArchive)
+		relative := strings.TrimPrefix(path, commonPath)
+		relative = strings.TrimPrefix(relative, string(filepath.Separator))
+		nameInArchive, err := archiveEntryName(filepath.ToSlash(relative))
+		if err != nil {
+			return nil, err
 		}
 
 		archiveFiles = append(archiveFiles, archives.FileInfo{
@@ -158,7 +159,7 @@ func getFiles(d *data, path, commonPath string) ([]archives.FileInfo, error) {
 			fPath := filepath.Join(path, name)
 			subFiles, err := getFiles(d, fPath, commonPath)
 			if err != nil {
-				log.Printf("Failed to get files from %s: %v", fPath, err)
+				log.Printf("Failed to collect nested archive entries: %T", err)
 				continue
 			}
 			archiveFiles = append(archiveFiles, subFiles...)
@@ -185,7 +186,7 @@ func rawDirHandler(w http.ResponseWriter, r *http.Request, d *data, file *files.
 	for _, fname := range filenames {
 		archiveFiles, err := getFiles(d, fname, commonDir)
 		if err != nil {
-			log.Printf("Failed to get files from %s: %v", fname, err)
+			log.Printf("Failed to collect archive entries: %T", err)
 			continue
 		}
 		allFiles = append(allFiles, archiveFiles...)
@@ -222,11 +223,15 @@ func rawFileHandler(w http.ResponseWriter, r *http.Request, file *files.FileInfo
 		return http.StatusInternalServerError, err
 	}
 	defer fd.Close()
+	return serveRawFile(w, r, file, fd)
+}
 
+func serveRawFile(w http.ResponseWriter, r *http.Request, file *files.FileInfo, fd io.ReadSeeker) (int, error) {
 	setContentDisposition(w, r, file)
 	w.Header().Add("Content-Security-Policy", `script-src 'none';`)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private")
+	if setFileValidator(w, r, fileVariantKey(file, "raw")) {
+		return 0, nil
+	}
 	http.ServeContent(w, r, file.Name, file.ModTime, fd)
 	return 0, nil
 }

@@ -19,6 +19,19 @@
           </p>
 
           <p>
+            <input
+              type="checkbox"
+              v-model="settings.teamIsolation"
+              :aria-label="t('settings.teamIsolation')"
+              aria-describedby="team-isolation-help"
+            />
+            {{ t("settings.teamIsolation") }}
+          </p>
+          <p class="small" id="team-isolation-help">
+            {{ t("settings.teamIsolationHelp") }}
+          </p>
+
+          <p>
             <input type="checkbox" v-model="settings.hideLoginButton" />
             {{ t("settings.hideLoginButton") }}
           </p>
@@ -370,7 +383,15 @@ const save = async () => {
     await api.update(newSettings);
     $showSuccess(t("settings.settingsUpdated"));
   } catch (e: any) {
-    $showError(e);
+    if (
+      e instanceof StatusError &&
+      e.status === 400 &&
+      e.message.includes("invalid team scope")
+    ) {
+      $showError(t("errors.invalidTeamScope"), false);
+    } else {
+      $showError(e);
+    }
   }
 
   return true;

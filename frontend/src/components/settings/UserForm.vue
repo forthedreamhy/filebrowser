@@ -30,7 +30,12 @@
         type="text"
         v-model="user.scope"
         id="scope"
+        aria-describedby="scope-help"
       />
+    </p>
+    <p class="small" id="scope-help">
+      {{ t("settings.teamScopeHelp") }}
+      <strong v-if="usesRootScope">{{ t("settings.rootScopeWarning") }}</strong>
     </p>
     <p class="small" v-if="displayHomeDirectoryCheckbox">
       <input type="checkbox" v-model="createUserDirData" />
@@ -100,6 +105,12 @@ const passwordPlaceholder = computed(() =>
 const scopePlaceholder = computed(() =>
   createUserDirData.value ? t("settings.userScopeGenerationPlaceholder") : ""
 );
+const usesRootScope = computed(() => {
+  if (props.isDefault || props.user.perm?.admin) return false;
+  const scope = props.user.scope?.trim();
+  if (!scope) return !(props.isNew && props.createUserDir);
+  return scope === "/" || scope === ".";
+});
 const displayHomeDirectoryCheckbox = computed(
   () => props.isNew && createUserDirData.value
 );

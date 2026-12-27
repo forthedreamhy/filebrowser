@@ -3,7 +3,6 @@ package fbhttp
 import (
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"sort"
 	"strconv"
@@ -36,18 +35,18 @@ func getUserID(r *http.Request) (uint, error) {
 	return uint(i), err
 }
 
-func getUser(_ http.ResponseWriter, r *http.Request) (*modifyUserRequest, error) {
+func getUser(w http.ResponseWriter, r *http.Request) (*modifyUserRequest, error) {
 	if r.Body == nil {
 		return nil, fberrors.ErrEmptyRequest
 	}
 
 	req := &modifyUserRequest{}
-	err := json.NewDecoder(r.Body).Decode(req)
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAuthBodySize)).Decode(req)
 	if err != nil {
 		return nil, err
 	}
 
-	if req.What != "user" {
+	if req.What != "user" || req.Data == nil {
 		return nil, fberrors.ErrInvalidDataType
 	}
 
@@ -104,7 +103,7 @@ var userGetHandler = withSelfOrAdmin(func(w http.ResponseWriter, r *http.Request
 	return renderJSON(w, r, u)
 })
 
-var userDeleteHandler = withSelfOrAdmin(func(_ http.ResponseWriter, r *http.Request, d *data) (int, error) {
+var userDeleteHandler = withSelfOrAdmin(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 	if r.Body == nil {
 		return http.StatusBadRequest, fberrors.ErrEmptyRequest
 	}
@@ -113,7 +112,7 @@ var userDeleteHandler = withSelfOrAdmin(func(_ http.ResponseWriter, r *http.Requ
 		CurrentPassword string `json:"current_password"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAuthBodySize)).Decode(&body); err != nil {
 		return http.StatusBadRequest, err
 	}
 
@@ -126,6 +125,9 @@ var userDeleteHandler = withSelfOrAdmin(func(_ http.ResponseWriter, r *http.Requ
 	err := d.store.Users.Delete(d.raw.(uint))
 	if err != nil {
 		return errToStatus(err), err
+	}
+	if d.raw.(uint) == d.user.ID {
+		markSessionRevoked(w)
 	}
 
 	return http.StatusOK, nil
@@ -143,7 +145,7 @@ var userPostHandler = withAdmin(func(w http.ResponseWriter, r *http.Request, d *
 		}
 	}
 
-	if len(req.Which) != 0 {
+	if len(req.Which) != 0 || req.Data.ID != 0 {
 		return http.StatusBadRequest, nil
 	}
 
@@ -162,17 +164,16 @@ var userPostHandler = withAdmin(func(w http.ResponseWriter, r *http.Request, d *
 
 	userHome, err := d.settings.MakeUserDir(req.Data.Username, req.Data.Scope, d.server.Root)
 	if err != nil {
-		log.Printf("create user: failed to mkdir user home dir: [%s]", userHome)
-		return http.StatusInternalServerError, err
+		return errToStatus(err), err
 	}
 	req.Data.Scope = userHome
-	log.Printf("user: %s, home dir: [%s].", req.Data.Username, userHome)
 
 	err = d.store.Users.Save(req.Data)
 	if err != nil {
-		return http.StatusInternalServerError, err
+		return errToStatus(err), err
 	}
 
+	d.auditTargetID = req.Data.ID
 	w.Header().Set("Location", "/settings/users/"+strconv.FormatUint(uint64(req.Data.ID), 10))
 	return http.StatusCreated, nil
 })
@@ -182,6 +183,9 @@ var userPutHandler = withSelfOrAdmin(func(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		return http.StatusBadRequest, err
 	}
+	if len(req.Which) == 0 {
+		req.Which = []string{"all"}
+	}
 
 	if d.settings.AuthMethod == auth.MethodJSONAuth {
 		var sensibleFields = map[string]struct{}{
@@ -189,7 +193,8 @@ var userPutHandler = withSelfOrAdmin(func(w http.ResponseWriter, r *http.Request
 			"username":     {},
 			"password":     {},
 			"scope":        {},
-			"lockPassword": {},
+			"lockpassword": {},
+			"rules":        {},
 			"commands":     {},
 			"perm":         {},
 		}
@@ -216,7 +221,7 @@ var userPutHandler = withSelfOrAdmin(func(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	if len(req.Which) == 0 || (len(req.Which) == 1 && req.Which[0] == "all") {
+	if len(req.Which) == 1 && req.Which[0] == "all" {
 		if !d.user.Perm.Admin {
 			return http.StatusForbidden, nil
 		}
@@ -260,9 +265,34 @@ var userPutHandler = withSelfOrAdmin(func(w http.ResponseWriter, r *http.Request
 		}
 	}
 
+	if d.settings.TeamIsolation && d.user.Perm.Admin {
+		current, err := d.store.Users.Get(d.server.Root, false, req.Data.ID)
+		if err != nil {
+			return errToStatus(err), err
+		}
+		if len(req.Which) == 0 {
+			current = req.Data
+		}
+		for _, field := range req.Which {
+			switch field {
+			case "Perm":
+				current.Perm = req.Data.Perm
+			case "Scope":
+				current.Scope = req.Data.Scope
+			}
+		}
+		if !d.allowedTeam(current) {
+			return http.StatusBadRequest, fberrors.ErrTeamScope
+		}
+	}
 	err = d.store.Users.Update(req.Data, req.Which...)
 	if err != nil {
-		return http.StatusInternalServerError, err
+		return errToStatus(err), err
+	}
+	if req.Data.ID == d.user.ID {
+		if err := checkCurrentSession(w, d); err != nil {
+			return http.StatusInternalServerError, err
+		}
 	}
 
 	return http.StatusOK, nil

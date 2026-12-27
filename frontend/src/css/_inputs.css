@@ -2,15 +2,19 @@
   background: var(--surfacePrimary);
   color: var(--textSecondary);
   border: 1px solid var(--borderPrimary);
-  border-radius: 0.1em;
+  border-radius: 0.5rem;
   padding: 0.5em 1em;
   transition: 0.2s ease all;
   margin: 0;
 }
 
-.input:hover,
-.input:focus {
+.input:hover {
   border-color: var(--borderSecondary);
+}
+
+.input:focus {
+  border-color: var(--icon-blue);
+  box-shadow: 0 0 0 3px var(--selection);
 }
 
 .input--block {

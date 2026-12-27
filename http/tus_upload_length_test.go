@@ -25,7 +25,7 @@ func TestTusPatchEnforcesUploadLength(t *testing.T) {
 	key := []byte("test-signing-key")
 	perm := users.Permissions{Create: true, Modify: true}
 	st := scopedUserStorage(t, userScope, perm, key)
-	signed := signToken(t, perm, key)
+	signed := signToken(t, st, key)
 
 	cache := newMemoryUploadCache()
 	t.Cleanup(cache.Close)
@@ -59,8 +59,8 @@ func TestTusPatchEnforcesUploadLength(t *testing.T) {
 	}
 	if fi, err := os.Stat(filepath.Join(userScope, "file.txt")); err != nil {
 		t.Fatalf("stat file.txt: %v", err)
-	} else if fi.Size() > 5 {
-		t.Fatalf("wrote %d bytes despite Upload-Length 5", fi.Size())
+	} else if fi.Size() != 0 {
+		t.Fatalf("rejected PATCH left %d bytes, want 0", fi.Size())
 	}
 
 	// A correctly-sized upload still completes.

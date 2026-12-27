@@ -14,6 +14,8 @@ var (
 	ErrEmptyUsername            = errors.New("username is empty")
 	ErrEmptyRequest             = errors.New("empty request")
 	ErrScopeIsRelative          = errors.New("scope is a relative path")
+	ErrTeamScope                = errors.New("invalid team scope")
+	ErrInvalidTeam              = errors.New("invalid team")
 	ErrInvalidDataType          = errors.New("invalid data type")
 	ErrIsDirectory              = errors.New("file is directory")
 	ErrInvalidOption            = errors.New("invalid option")

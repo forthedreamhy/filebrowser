@@ -1,13 +1,73 @@
 package files
 
 import (
+	"bytes"
+	"image"
+	"image/jpeg"
 	"os"
 	"path"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 )
+
+func TestCalculateImageResolutionHeaderLimit(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewGray(image.Rect(0, 0, 7, 9)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := afero.WriteFile(fs, "sample.jpg", buf.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := calculateImageResolution(fs, "sample.jpg"); err != nil || info.Width != 7 || info.Height != 9 {
+		t.Errorf("unexpected image size: %v, %v", info, err)
+	}
+	// JPEG comments precede the frame header. Listing metadata should
+	// stop at its header budget even for an otherwise valid picture.
+	comment := make([]byte, 1<<16)
+	copy(comment, []byte{0xff, 0xfe, 0xff, 0xfe})
+	large := append(bytes.Clone(buf.Bytes()[:2]), bytes.Repeat(comment, 64)...)
+	large = append(large, buf.Bytes()[2:]...)
+	if err := afero.WriteFile(fs, "metadata.jpg", large, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := calculateImageResolution(fs, "metadata.jpg"); err == nil {
+		t.Error("read more than 4 MiB to determine the image size")
+	}
+}
+
+type linkMetadata struct{ os.FileInfo }
+
+func (linkMetadata) Mode() os.FileMode  { return os.ModeSymlink }
+func (linkMetadata) ModTime() time.Time { return time.Unix(1, 0) }
+
+type linkedFileSystem struct{ afero.Fs }
+
+func (f linkedFileSystem) LstatIfPossible(name string) (os.FileInfo, bool, error) {
+	target, err := f.Stat(name)
+	return linkMetadata{target}, true, err
+}
+
+func TestStatLinkUsesTargetModifiedTime(t *testing.T) {
+	fs := linkedFileSystem{afero.NewMemMapFs()}
+	if err := afero.WriteFile(fs, "preview.png", []byte("image"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := stat(&FileOptions{Fs: fs, Path: "preview.png"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := fs.Stat(file.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !file.IsSymlink || file.Size != target.Size() || !file.ModTime.Equal(target.ModTime()) {
+		t.Fatal("preview metadata must reflect the link target")
+	}
+}
 
 func TestScopedFs(t *testing.T) {
 	t.Run("path inside scope is allowed", func(t *testing.T) {
@@ -41,10 +101,16 @@ func TestScopedFs(t *testing.T) {
 		if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		fs := NewScopedFs(afero.NewOsFs(), "/")
-
-		if _, err := fs.Stat(f); err != nil {
+		// The host volume belongs to the scope, never to a virtual path.
+		volume := filepath.VolumeName(f)
+		fs := NewScopedFs(afero.NewOsFs(), volume+string(filepath.Separator))
+		info, err := fs.Stat(filepath.ToSlash(f[len(volume):]))
+		if err != nil {
 			t.Fatalf("expected a path under root scope to be accessible, got %v", err)
+		}
+		want, err := os.Stat(f)
+		if err != nil || !os.SameFile(info, want) {
+			t.Fatalf("root scope did not resolve to the original file: %v", err)
 		}
 	})
 

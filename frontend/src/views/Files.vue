@@ -6,7 +6,15 @@
       showLogo
     />
 
-    <breadcrumbs base="/files" />
+    <breadcrumbs base="/files" :home-label="t('sidebar.myFiles')">
+      <small
+        v-if="!layoutStore.loading && !error && fileStore.req?.isDir"
+        class="folder-summary"
+      >
+        {{ t("files.folders") }} {{ fileStore.req.numDirs }} ·
+        {{ t("files.files") }} {{ fileStore.req.numFiles }}
+      </small>
+    </breadcrumbs>
     <errors v-if="error" :errorCode="error.status" />
     <component v-else-if="currentView" :is="currentView"></component>
     <div v-else>
@@ -35,6 +43,8 @@ import {
 import { files as api } from "@/api";
 import { storeToRefs } from "pinia";
 import { useFileStore } from "@/stores/file";
+import { useAuthStore } from "@/stores/auth";
+import { documentFormat, exceedsPreviewLimit } from "@/utils/preview";
 import { useLayoutStore } from "@/stores/layout";
 
 import HeaderBar from "@/components/header/HeaderBar.vue";
@@ -51,6 +61,7 @@ const Preview = defineAsyncComponent(() => import("@/views/files/Preview.vue"));
 
 const layoutStore = useLayoutStore();
 const fileStore = useFileStore();
+const authStore = useAuthStore();
 
 const { reload } = storeToRefs(fileStore);
 
@@ -67,22 +78,22 @@ const currentView = computed(() => {
     return null;
   }
 
-  if (fileStore.req.isDir) {
-    return FileListing;
-  } else if (fileStore.req.extension.toLowerCase() === ".csv") {
-    // CSV files use Preview for table view, unless ?edit=true
-    if (route.query.edit === "true") {
+  const file = fileStore.req;
+  if (file.isDir) return FileListing;
+  if (!authStore.user?.perm.download) return Preview;
+  const text = file.type === "text" || file.type === "textImmutable";
+  const kind = documentFormat(file.extension)?.kind;
+  if (text && (kind === "csv" || kind === "markdown")) {
+    if (
+      route.query.edit === "true" &&
+      (file.size === 0 || file.rawContent || file.content !== undefined)
+    )
       return Editor;
-    }
-    return Preview;
-  } else if (
-    fileStore.req.type === "text" ||
-    fileStore.req.type === "textImmutable"
-  ) {
-    return Editor;
-  } else {
-    return Preview;
+    if (kind === "markdown" && exceedsPreviewLimit(file.extension, file.size))
+      return Editor;
   }
+  // Word exports can contain HTML and be detected as plain text.
+  return text && !kind ? Editor : Preview;
 });
 
 // Define hooks
@@ -157,8 +168,10 @@ const fetchData = async () => {
   // Cancel the ongoing request
   fetchDataController.abort();
   fetchDataController = new AbortController();
+  const { signal } = fetchDataController;
   try {
-    const res = await api.fetch(url, fetchDataController.signal);
+    const res = await api.fetch(url, signal, route.query.edit === "true");
+    if (signal.aborted) return;
     fileStore.updateRequest(res);
     document.title = `${res.name || t("sidebar.myFiles")} - ${t("files.files")} - ${name}`;
     layoutStore.loading = false;
@@ -166,7 +179,7 @@ const fetchData = async () => {
     // Selects the post-reload target item or the previously visited child folder
     applyPreSelection();
   } catch (err) {
-    if (err instanceof StatusError && err.is_canceled) {
+    if (signal.aborted || (err instanceof StatusError && err.is_canceled)) {
       return;
     }
     if (err instanceof Error) {

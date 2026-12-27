@@ -1,4 +1,11 @@
 .venv
+.git
+.handoff.md
+.playwright-mcp
+**/.env*
+**/*.db
+filebrowser.exe
+compose*.yaml
 dist
 .idea
 frontend/node_modules

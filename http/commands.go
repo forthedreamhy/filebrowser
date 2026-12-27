@@ -31,10 +31,10 @@ var (
 func wsErr(ws *websocket.Conn, r *http.Request, status int, err error) {
 	txt := http.StatusText(status)
 	if err != nil || status >= 400 {
-		log.Printf("%s: %v %s %v", r.URL.Path, status, r.RemoteAddr, err)
+		log.Printf("command websocket: status %d, peer %s, error type %T", status, peerIP(r.RemoteAddr), err)
 	}
 	if err := ws.WriteControl(websocket.CloseInternalServerErr, []byte(txt), time.Now().Add(WSWriteDeadline)); err != nil {
-		log.Print(err)
+		log.Printf("failed to close command websocket: %T", err)
 	}
 }
 
@@ -108,7 +108,7 @@ var commandsHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *d
 	s := bufio.NewScanner(io.MultiReader(stdout, stderr))
 	for s.Scan() {
 		if err := conn.WriteMessage(websocket.TextMessage, s.Bytes()); err != nil {
-			log.Print(err)
+			log.Printf("failed to send command output: %T", err)
 		}
 	}
 

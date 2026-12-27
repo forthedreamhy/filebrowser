@@ -1,13 +1,13 @@
 .epub-reader {
-  display: flex;
-  align-items: flex-end;
-  height: 100%;
+  /* Keep the whole reader, including its own controls, below the file header. */
+  position: absolute;
+  inset: 4rem 0 0;
 }
 
-.epub-reader .container {
+#previewer .epub-reader .container {
   width: 100%;
   max-width: 100%;
-  height: calc(100% - 64px);
+  height: 100%;
   margin: 0;
 }
 
@@ -19,8 +19,9 @@
   background-color: var(--background) !important;
 }
 
-.epub-reader .titleArea {
-  color: var(--text);
+#previewer .epub-reader .titleArea {
+  right: 8.5rem;
+  color: var(--textSecondary);
 }
 
 .epub-reader .tocButtonBar {
@@ -29,13 +30,6 @@
 
 .epub-reader .tocButton {
   color: var(--text);
-  /*
-   * vue-reader positions the TOC toggle at top: 10px, which lands under the
-   * fixed 4em header bar (see .header) — so clicks hit the header's Close
-   * button instead of opening the table of contents. Push it just below the
-   * header, tracking the header's height so it stays clear if that changes.
-   */
-  top: calc(4em + 10px);
 }
 
 .epub-reader .tocButton.tocButtonExpanded {
@@ -67,7 +61,7 @@
   right: 25px;
   outline: none;
   position: absolute;
-  top: 78px;
+  top: 14px;
 }
 
 .epub-reader .size span {

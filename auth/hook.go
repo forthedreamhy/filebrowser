@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -164,8 +163,6 @@ func (a *HookAuth) SaveUser() (*users.User, error) {
 		if err != nil {
 			return nil, err
 		}
-		log.Printf("user: %s, home dir: [%s].", u.Username, u.Scope)
-
 		if err := a.Users.SaveProvisioned(u, derivedScope); err != nil {
 			return nil, err
 		}

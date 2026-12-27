@@ -32,11 +32,18 @@ var withHashFile = func(fn handleFunc) handleFunc {
 			return errToStatus(err), err
 		}
 
+		d.user = user
+		if err := d.applyTeam(link.TeamID); err != nil {
+			return errToStatus(err), err
+		}
 		if !user.Perm.Share || !user.Perm.Download {
 			return http.StatusForbidden, nil
 		}
 
-		d.user = user
+		// A move to another team must not redirect a share to a same-named file.
+		if !d.currentShare(link) {
+			return http.StatusForbidden, nil
+		}
 
 		file, err := files.NewFileInfo(&files.FileOptions{
 			Fs:         d.user.Fs,

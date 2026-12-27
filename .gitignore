@@ -12,6 +12,8 @@ rice-box.go
 node_modules
 
 # local env files
+/.env
+/.handoff.md
 .env.local
 .env.*.local
 

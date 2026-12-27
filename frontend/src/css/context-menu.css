@@ -3,15 +3,18 @@
   background: var(--surfacePrimary);
   min-width: 180px;
   max-width: 220px;
-  border: 1px solid var(--borderSecondary);
-  box-shadow: 0 2px 4px var(--borderPrimary);
+  border: 1px solid var(--borderPrimary);
+  border-radius: 0.875em;
+  padding: 0.375em;
+  box-shadow: var(--popup-shadow);
   z-index: 999;
 }
 
 .context-menu .action {
-  display: block;
   width: 100%;
-  border-radius: 0;
+  border-radius: 0.5em;
+  padding-inline-end: 0.875em;
+  font-size: 0.9375rem;
   display: flex;
   align-items: center;
 }

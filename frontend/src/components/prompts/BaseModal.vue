@@ -7,13 +7,14 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 
 const emit = defineEmits(["closed"]);
 
 const modalContainer = ref(null);
 
 onMounted(() => {
+  window.addEventListener("keydown", onKeydown);
   const element = document.querySelector("#focus-prompt") as HTMLElement | null;
   if (element) {
     element.focus();
@@ -29,12 +30,14 @@ const backgroundClick = (event: Event) => {
   }
 };
 
-window.addEventListener("keydown", (event) => {
+const onKeydown = (event: KeyboardEvent) => {
   if (event.key === "Escape") {
     event.stopImmediatePropagation();
     emit("closed");
   }
-});
+};
+
+onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 </script>
 
 <style scoped>

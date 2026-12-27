@@ -1,6 +1,7 @@
 interface ISettings {
   signup: boolean;
   createUserDir: boolean;
+  teamIsolation: boolean;
   hideLoginButton: boolean;
   minimumPasswordLength: number;
   userHomeBasePath: string;

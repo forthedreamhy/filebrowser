@@ -110,6 +110,7 @@ import Languages from "@/components/settings/Languages.vue";
 import { computed, inject, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { authMethod, noAuth } from "@/utils/constants";
+import { logoutLocal, sameSession } from "@/utils/auth";
 
 const layoutStore = useLayoutStore();
 const authStore = useAuthStore();
@@ -164,25 +165,22 @@ const updatePassword = async (event: Event) => {
   if (
     password.value !== passwordConf.value ||
     password.value === "" ||
-    currentPassword.value === "" ||
+    (isCurrentPasswordRequired.value && currentPassword.value === "") ||
     authStore.user === null
   ) {
     return;
   }
 
   try {
-    const data = {
-      ...authStore.user,
-      id: authStore.user.id,
-      password: password.value,
-    };
+    const { jwt } = authStore;
+    const data = { id: authStore.user.id, password: password.value };
     await api.update(data, ["password"], currentPassword.value);
-    authStore.updateUser(data);
+    if (sameSession(jwt, authStore.jwt)) logoutLocal();
     $showSuccess(t("settings.passwordUpdated"));
   } catch (e: any) {
     $showError(e);
   } finally {
-    password.value = passwordConf.value = "";
+    currentPassword.value = password.value = passwordConf.value = "";
   }
 };
 const updateSettings = async (event: Event) => {
@@ -191,6 +189,7 @@ const updateSettings = async (event: Event) => {
   try {
     if (authStore.user === null) throw new Error("User is not set!");
 
+    const { jwt } = authStore;
     const data = {
       ...authStore.user,
       id: authStore.user.id,
@@ -210,7 +209,7 @@ const updateSettings = async (event: Event) => {
       "dateFormat",
       "aceEditorTheme",
     ]);
-    authStore.updateUser(data);
+    if (sameSession(jwt, authStore.jwt)) authStore.updateUser(data);
     $showSuccess(t("settings.settingsUpdated"));
   } catch (err) {
     if (err instanceof Error) {

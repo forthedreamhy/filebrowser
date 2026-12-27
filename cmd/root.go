@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -17,7 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
@@ -90,6 +90,8 @@ func init() {
 	flags.String("password", "", "hashed password for the first user when using quick setup")
 	flags.Uint32("socketPerm", 0666, "unix socket file permissions")
 	flags.String("cacheDir", "", "file cache directory (disabled if empty)")
+	flags.Int64("cacheMaxSizeMB", 1024, "maximum disk preview cache size in MiB")
+	flags.String("cacheMaxAge", "720h", "maximum preview cache age since generation (e.g. 24h)")
 	flags.String("redisCacheUrl", "", "redis cache URL (for multi-instance deployments), e.g. redis://user:pass@host:port")
 	flags.Int("imageProcessors", 4, "image processors count")
 	addServerFlags(flags)
@@ -172,12 +174,13 @@ user created with the credentials from options "username" and "password".`,
 		imageService := img.New(imgWorkersCount)
 
 		var fileCache diskcache.Interface = diskcache.NewNoOp()
-		cacheDir := v.GetString("cacheDir")
-		if cacheDir != "" {
-			if err := os.MkdirAll(cacheDir, 0700); err != nil {
-				return fmt.Errorf("can't make directory %s: %w", cacheDir, err)
+		if v.GetString("cacheDir") != "" {
+			cache, err := openPreviewCache(v)
+			if err != nil {
+				return err
 			}
-			fileCache = diskcache.New(afero.NewOsFs(), cacheDir)
+			defer cache.Close()
+			fileCache = cache
 		}
 
 		redisCacheURL := v.GetString("redisCacheUrl")
@@ -284,6 +287,18 @@ user created with the credentials from options "username" and "password".`,
 
 		return nil
 	}, storeOptions{allowsNoDatabase: true}),
+}
+
+func openPreviewCache(v *viper.Viper) (*diskcache.Managed, error) {
+	size := v.GetInt64("cacheMaxSizeMB")
+	if size < 1 || size > math.MaxInt64>>20 {
+		return nil, errors.New("cacheMaxSizeMB must be a positive size in MiB")
+	}
+	age, err := time.ParseDuration(v.GetString("cacheMaxAge"))
+	if err != nil || age < time.Second {
+		return nil, errors.New("cacheMaxAge must be a duration of at least 1s")
+	}
+	return diskcache.Open(v.GetString("cacheDir"), size<<20, age)
 }
 
 func getServerSettings(v *viper.Viper, st *storage.Storage) (*settings.Server, error) {

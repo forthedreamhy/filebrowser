@@ -1,6 +1,6 @@
 <template>
   <div class="csv-viewer">
-    <div class="csv-header">
+    <div v-if="!error" class="csv-header">
       <div class="header-select">
         <label for="columnSeparator">{{ $t("files.columnSeparator") }}</label>
         <select
@@ -54,16 +54,26 @@
         </DropdownModal>
       </div>
     </div>
-    <div v-if="displayError" class="csv-error">
+    <div v-if="error || displayError" class="csv-error" role="status">
       <i class="material-icons">error</i>
-      <p>{{ displayError }}</p>
+      <p>{{ error || displayError }}</p>
+    </div>
+    <div v-else-if="loading" class="csv-empty" role="status">
+      {{ t("files.loading") }}
     </div>
     <div v-else-if="parsed.headers.length === 0" class="csv-empty">
       <i class="material-icons">description</i>
-      <p>{{ $t("files.lonely") }}</p>
+      <p>{{ $t("files.csvEmpty") }}</p>
     </div>
-    <div v-else class="csv-table-container" @wheel.stop @touchmove.stop>
-      <table class="csv-table">
+    <div
+      v-else
+      ref="container"
+      class="csv-table-container"
+      @scroll="scrollTop = container?.scrollTop ?? 0"
+      @wheel.stop
+      @touchmove.stop
+    >
+      <table class="csv-table" :aria-rowcount="parsed.rows.length + 1">
         <thead>
           <tr>
             <th v-for="(header, index) in parsed.headers" :key="index">
@@ -72,10 +82,30 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(row, rowIndex) in parsed.rows" :key="rowIndex">
-            <td v-for="(cell, cellIndex) in row" :key="cellIndex">
+          <tr v-if="range.start" aria-hidden="true">
+            <td
+              class="spacer"
+              :colspan="parsed.headers.length"
+              :style="{ height: range.start * rowHeight + 'px' }"
+            ></td>
+          </tr>
+          <tr
+            v-for="(row, rowIndex) in visibleRows"
+            :key="range.start + rowIndex"
+            :aria-rowindex="range.start + rowIndex + 2"
+          >
+            <td v-for="(cell, cellIndex) in row" :key="cellIndex" :title="cell">
               {{ cell }}
             </td>
+          </tr>
+          <tr v-if="range.end < parsed.rows.length" aria-hidden="true">
+            <td
+              class="spacer"
+              :colspan="parsed.headers.length"
+              :style="{
+                height: (parsed.rows.length - range.end) * rowHeight + 'px',
+              }"
+            ></td>
           </tr>
         </tbody>
       </table>
@@ -92,10 +122,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, watchEffect } from "vue";
-import { parse } from "csv-parse/browser/esm";
+import { computed, ref, shallowRef, watch } from "vue";
+import { useElementSize } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
-import { availableEncodings, decode } from "@/utils/encodings";
+import { availableEncodings } from "@/utils/encodings";
+import {
+  maxTableHeight,
+  parseCsvPreview,
+  rowHeight,
+  rowWindow,
+} from "@/utils/csv";
 import DropdownModal from "../DropdownModal.vue";
 
 const { t } = useI18n({});
@@ -123,7 +159,17 @@ const columnSeparator = ref([",", ";"]);
 
 const selectedEncoding = ref("utf-8");
 
-const parsed = ref<CsvData>({ headers: [], rows: [] });
+const parsed = shallowRef<CsvData>({ headers: [], rows: [] });
+const loading = ref(false);
+const container = ref<HTMLElement>();
+const { height } = useElementSize(container);
+const scrollTop = ref(0);
+const range = computed(() =>
+  rowWindow(parsed.value.rows.length, scrollTop.value, height.value)
+);
+const visibleRows = computed(() =>
+  parsed.value.rows.slice(range.value.start, range.value.end)
+);
 
 const displayError = ref<string | null>(null);
 
@@ -131,36 +177,53 @@ const isEncodedContent = computed(() => {
   return props.content instanceof ArrayBuffer;
 });
 
-watchEffect(() => {
-  if (props.content !== "" && columnSeparator.value.length > 0) {
-    const content = isEncodedContent.value
-      ? decode(props.content as ArrayBuffer, selectedEncoding.value)
-      : props.content;
-    parse(
-      content as string,
-      {
-        delimiter: columnSeparator.value,
-        skip_empty_lines: true,
-        relax_column_count: true,
-      },
-      (error, output) => {
-        if (error) {
-          console.error("Failed to parse CSV:", error);
-          parsed.value = { headers: [], rows: [] };
-          displayError.value = t("files.csvLoadFailed", {
-            error: error.toString(),
-          });
-        } else {
-          parsed.value = {
-            headers: output[0],
-            rows: output.slice(1),
-          };
-          displayError.value = null;
-        }
-      }
-    );
-  }
-});
+watch(
+  [() => props.content, columnSeparator, selectedEncoding],
+  (_, __, onCleanup) => {
+    const input = {
+      content: props.content,
+      delimiter: [...columnSeparator.value],
+      encoding: selectedEncoding.value,
+    };
+    const size =
+      typeof input.content === "string"
+        ? input.content.length
+        : input.content.byteLength;
+    scrollTop.value = 0;
+    if (container.value) container.value.scrollTop = 0;
+    displayError.value = null;
+    parsed.value = { headers: [], rows: [] };
+    let worker: Worker | undefined;
+    const finish = (result: ReturnType<typeof parseCsvPreview>) => {
+      worker?.terminate();
+      loading.value = false;
+      if (result === "limit")
+        displayError.value = t("files.previewResourceLimit");
+      else if (result) parsed.value = result;
+      else displayError.value = t("files.csvLoadFailed");
+    };
+    const parseLocally = () => finish(parseCsvPreview(input));
+    if (size < 128 * 1024 || typeof Worker === "undefined") {
+      parseLocally();
+      return;
+    }
+    loading.value = true;
+    try {
+      worker = new Worker(
+        new URL("../../utils/csv.worker.ts", import.meta.url),
+        { type: "module" }
+      );
+      onCleanup(() => worker?.terminate());
+      worker.onmessage = (event) => finish(event.data);
+      worker.onerror = parseLocally;
+      // Keep the original buffer available when users change the encoding.
+      worker.postMessage(input);
+    } catch {
+      parseLocally();
+    }
+  },
+  { immediate: true }
+);
 
 watch(selectedEncoding, () => {
   isEncondingDropdownOpen.value = false;
@@ -170,14 +233,13 @@ watch(selectedEncoding, () => {
 
 <style scoped>
 .csv-viewer {
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: 4rem 0 0;
   display: flex;
   flex-direction: column;
   background-color: var(--surfacePrimary);
   color: var(--textSecondary);
   padding: 1rem;
-  padding-top: 4em;
   box-sizing: border-box;
 }
 
@@ -206,6 +268,7 @@ watch(selectedEncoding, () => {
 
 .csv-table-container {
   flex: 1;
+  max-height: v-bind("maxTableHeight + 'px'");
   overflow: auto;
   background-color: var(--surfacePrimary);
   border-radius: 4px;
@@ -258,7 +321,9 @@ watch(selectedEncoding, () => {
 }
 
 .csv-table td {
-  padding: 0.75rem 1rem;
+  padding: 0 1rem;
+  height: v-bind("rowHeight + 'px'");
+  box-sizing: border-box;
   text-align: left;
   border-bottom: 1px solid var(--borderPrimary);
   white-space: nowrap;
@@ -266,6 +331,11 @@ watch(selectedEncoding, () => {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--textSecondary);
+}
+
+.csv-table td.spacer {
+  padding: 0;
+  border: 0;
 }
 
 .csv-table tbody tr:nth-child(even) {
