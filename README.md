@@ -1,97 +1,226 @@
 <p align="center">
-  <img src="./branding/banner.png" width="480" alt="File Browser">
+  <img src="./branding/banner.png" width="460" alt="File Browser">
 </p>
 
-# File Browser HY · v3.0.0-hy
+# File Browser HY
 
-面向多团队协作的自托管文件管理器。把服务器上的目录交给 File Browser，成员就能在浏览器里上传、搜索、预览、编辑和分享文件。这个分支沿用原有文件操作方式，增加了团队目录、服务端会话撤销和操作审计。
+**[简体中文](#简体中文) · [English](#english)**　|　[Release v3.0.0-hy][release] · [Docker / GHCR][image] · [Downloads](#downloads) · [Build from source](#build-from-source)
 
-[下载 v3.0.0-hy](https://github.com/forthedreamhy/filebrowser/releases/tag/v3.0.0-hy) · [对应源码](https://github.com/forthedreamhy/filebrowser/tree/refs/tags/v3.0.0-hy) · [多团队部署与验收指南](https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/docs/public-access.zh-CN.md) · [命令行参数](https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/docs/cli/filebrowser.md)
+面向多团队的自托管文件管理器。在浏览器中管理服务器上的文件，为每个成员分配个人目录和多个团队共享目录。
 
-> [!IMPORTANT]
-> 本页介绍 `forthedreamhy/filebrowser` 的 **v3.0.0-hy**。默认分支 `master` 的代码可能与发布版不同。部署请使用 Release 附件 **`compose.ghcr.yaml`**，仓库原有的 `compose.yaml` 指向上游镜像。
+A self-hosted file manager for teams. Browse files on your server, give each member a personal folder, and share directories across teams.
 
-## 这个版本有哪些变化
+## 简体中文
 
-| 功能 | 对成员和管理员的影响 |
+本文介绍 **HY v3.0.0-hy**。安装请使用[正式版附件][release]或[对应标签的源码][source]。默认分支、同名开发分支和发布标签的代码可能不同。仓库里的 `compose.yaml` 指向上游镜像，部署 HY 请使用 `compose.ghcr.yaml`。
+
+### 能做什么
+
+| 场景 | 操作与效果 |
 | --- | --- |
-| 一人多团队 | 从侧栏切换个人目录和团队共享目录。每个团队可以独立设置只读成员，原有账号权限和路径规则继续生效。 |
-| 会话撤销 | 在线退出会撤销当前登录。管理员可以强制账号在所有设备下线，修改密码、目录或访问权限时也会撤销受影响账号的会话。 |
-| 操作审计 | 应用日志中可按 JSON 字段 `type=audit` 筛选登录、团队变更、文件操作和分享事件，核对操作人、团队、时间和结果。 |
-| 文件预览 | 对图片、CSV、Office、EPUB 和压缩包等设置处理上限。支持按需查看归档内的文件。超限时，有下载权限的成员仍可下载原文件。 |
-| 缓存清理 | 缩略图和缩放预览按容量和生成时间自动清理，原始文件不计入缓存额度。 |
+| 文件管理 | 上传、搜索、预览、编辑、重命名、移动和下载文件。支持断点续传。 |
+| 多团队协作 | 一个账号可加入多个团队。例如在设计组编辑文件，在产品组只读。账号原有权限和路径规则继续生效。 |
+| 预览与缓存 | 图片、CSV、Office、EPUB 和压缩包预览有资源上限。可按需查看 RAR、7z 和加密 ZIP 中的文件。超过限制时，有下载权限的成员仍可下载原文件。 |
+| 账号与审计 | 管理员可强制账号在所有设备下线。按应用日志中的 JSON 字段 `type=audit` 筛选登录、文件、团队和分享事件。 |
 
-## 用 Docker Compose 部署
+### 用 Docker Compose 安装
 
-以下步骤适用于全新安装，使用 Docker Engine、Compose v2 和 Linux 终端。已有实例请先看[升级与回滚](#升级与回滚)。
+适用于全新安装，需要 Linux、Docker Engine 和 Compose v2。已有实例请先看[升级与回滚](#升级与回滚)。公开镜像支持 Linux amd64 和 arm64，无需登录 GHCR。
 
-### 1. 下载并校验
-
-将 [compose.ghcr.yaml](https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy/compose.ghcr.yaml) 和 [SHA256SUMS](https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy/SHA256SUMS) 保存到同一个独立目录。私有仓库需先用有访问权限的 GitHub 账号登录。在该目录执行以下命令，确认 `compose.ghcr.yaml` 校验通过后再继续。
+**1. 下载并校验。** 在新的部署目录中获取该版本的配置，确认输出 `compose.ghcr.yaml: OK`。
 
 ```bash
-sha256sum --check --ignore-missing SHA256SUMS
+release=https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy
+mkdir filebrowser-hy && cd filebrowser-hy &&
+  curl -fLO "$release/compose.ghcr.yaml" &&
+  curl -fLO "$release/SHA256SUMS" &&
+  sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-镜像为 `ghcr.io/forthedreamhy/filebrowser:v3.0.0-hy`。公开镜像可直接拉取。若镜像为私有，请先执行 `docker login ghcr.io`，输入有权读取该包的 GitHub 用户名，在密码提示处粘贴具有 `read:packages` 权限的个人访问令牌（classic）。不要把令牌写进命令或 Compose 文件。
+**2. 确认数据位置。** 新安装默认使用下列命名卷。固定部署目录与 Compose 项目名，避免重启时意外创建空卷。
 
-### 2. 确认数据位置
-
-发布版 Compose 使用三个命名卷。固定部署目录和 Compose 项目名，避免下次启动时误用新卷。
-
-| 卷 | 容器路径 | 内容与建议 |
+| 命名卷 | 容器路径 | 用途 |
 | --- | --- | --- |
-| `files` | `/srv` | 个人与团队文件。新卷初始为空。要使用已有文件，先将 `files:/srv` 改为实际挂载，例如 `/data/team-files:/srv`，并核对容器用户 `1000:1000` 的访问权限。 |
-| `config` | `/config` | 备份配置文件 `settings.json`。预览缓存 `previews/` 可重新生成。 |
-| `database` | `/database` | Bolt 数据库 `filebrowser.db` 保存账号、权限、会话和分享等。停服后备份，限制读取权限。 |
+| `files` | `/srv` | 用户文件。使用已有目录时，启动前将 `files:/srv` 改为实际挂载，例如 `/data/team-files:/srv`，核对 UID/GID `1000:1000` 的读写权限。 |
+| `config` | `/config` | 配置文件 `settings.json`。预览缓存位于 `previews/`，可重新生成。 |
+| `database` | `/database` | 账号、权限、会话和分享信息保存在 `filebrowser.db`。停服后备份。 |
 
-Compose 设置了 `FB_CACHE_DIR=/config/previews`。默认每实例缓存上限为 **1024 MiB**，保留 **720 小时**，启动时和之后每小时清理，达到容量上限时优先回收旧缓存。可在服务的 `environment` 中调整 `FB_CACHE_MAX_SIZE_MB` 和 `FB_CACHE_MAX_AGE`。直接运行二进制时，磁盘缓存默认关闭。
-
-### 3. 启动并验证
+**3. 启动并验证。** 以下命令均在部署目录中执行。
 
 ```bash
 docker compose -f compose.ghcr.yaml pull
 docker compose -f compose.ghcr.yaml up -d --wait
 docker compose -f compose.ghcr.yaml ps
-docker compose -f compose.ghcr.yaml exec -T filebrowser filebrowser version
 curl -fsS http://127.0.0.1:8080/health
 ```
 
-健康检查应返回 `{"status":"OK"}`。在部署主机打开 [http://127.0.0.1:8080](http://127.0.0.1:8080/)。远程部署可先通过 SSH 本地端口转发访问，保持应用端口只绑定回环地址。
+健康接口应返回 `{"status":"OK"}`。在部署主机打开 [http://127.0.0.1:8080](http://127.0.0.1:8080/)。服务器在远端时可先通过 SSH 本地端口转发访问。
 
-首次创建数据库时，服务会生成 `admin` 的随机密码。仅在受信任的管理员终端用 `docker compose -f compose.ghcr.yaml logs filebrowser` 查看首次启动日志，登录后立即修改密码。限制日志访问，不要转发原始日志或截图。已有数据库沿用原账号。
+**4. 首次登录。** 新数据库初始化时会为 `admin` 生成随机密码。只在受信任的终端执行 `docker compose -f compose.ghcr.yaml logs filebrowser` 查看首次启动日志。登录后点击侧栏用户名，进入 **个人设置 → 更改密码**，保存并重新登录。请勿转发原始日志。已有数据库沿用原账号。
 
-## 配置团队与公网访问
+其他方式可选 [Docker 单容器](#docker-run)、[Linux 或 Windows 程序包](#downloads)和[源码构建](#build-from-source)。
 
-团队隔离默认关闭，升级不会移动原有文件。以设计组和产品组为例，管理员可按以下步骤配置。
+### 日常使用
 
-1. 在文件根目录下准备 `/people/lin`、`/teams/design` 和 `/teams/product`。在“用户管理”中为每个普通账号指定独立个人目录。个人与团队目录不能使用根目录、相互嵌套或包含符号链接。
-2. 在“设置 → 全局设置”勾选“启用团队目录隔离”并保存，再到“设置 → 团队管理”分别选择两个已有共享目录并添加成员。同一人可以在设计组编辑、在产品组只读。
-3. 让成员重新登录，通过侧栏切换团队。切换会影响同一登录的其他标签页，请先保存编辑并等待上传完成。用普通测试账号验证列表、搜索、预览、下载和分享，再确认只读成员不能写入。
+- **上传与浏览**　进入目标目录，点击侧栏“新建文件夹”或工具栏“上传”，也可以把文件拖到列表空白处。默认单击选中、双击打开。按住 Ctrl 或 Cmd 可多选，按住 Shift 可连续选择。
+- **预览与整理**　双击文件查看内容。选中文件后用工具栏下载、移动或重命名。可用操作取决于账号和当前团队权限。
+- **分享与撤回**　同时拥有分享和下载权限时，单选一个文件或目录，点击“分享”。建议填写有效期和密码后再复制链接，未设置时长的链接不会自动过期。可在“设置 → 分享管理”撤销。
+- **切换团队**　在侧栏“切换团队”中选择团队或“个人目录”。先保存编辑并等待上传队列清空。切换会影响同一登录会话下的其他标签页。
 
-> [!WARNING]
-> 上游已停止提供安全更新。**不要将应用端口直接暴露到公网。** 使用 VPN 或具备身份验证的 HTTPS 网关，限制成员范围，开启多因素认证和登录限流。确保页面、API、上传、下载和分享都经过网关，检查 IPv4 和 IPv6 均无法绕过网关直连。
+### 配置团队
 
-- 保持命令执行、操作钩子、免登录、自助注册和跟随外部符号链接关闭。只挂载需要共享的文件，数据库、配置和备份应放在文件根目录之外。
-- 网关不要缓存 `/api/` 响应。限制审计日志访问并配置轮转。成员离职时，同时撤销外部身份、应用会话、团队成员资格和已有分享。强制下线后，仍有效的外部身份可以再次登录。
-- [多团队部署与验收指南](https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/docs/public-access.zh-CN.md) 列出了代理配置、会话失效范围、预览限额和上线检查项。
+团队隔离默认关闭。下面的路径都相对于文件根目录 `/srv`，启用隔离不会自动移动文件。
 
-## 升级与回滚
+1. 管理员先准备独立目录，例如 `/people/lin`、`/teams/design` 和 `/teams/product`。在 **设置 → 用户管理 → 目录范围** 为每个普通账号指定各自的个人目录。个人与团队目录不得是根目录、彼此重叠或包含符号链接。
+2. 在 **设置 → 全局设置** 勾选 **启用团队目录隔离** 并保存。在 **团队管理 → 新建团队** 中输入已有的共享目录路径，例如 `/teams/design`。勾选成员后按需设为只读。
+3. 用普通账号重新登录，验证团队之间不能互访、只读成员不能写入。管理员需切回个人目录再执行管理操作。
 
-1. **停写并备份。** 记录当前镜像摘要、部署文件、项目名和实际挂载。用原部署方式停服，备份数据库、配置和用户文件，确认可以恢复。使用本页 Compose 时执行 `docker compose -f compose.ghcr.yaml stop`。不要使用 `down -v`，它会删除命名卷。
-2. **核对挂载再升级。** 校验新版本附件，保留原端口、卷和自定义配置。旧部署若使用其他卷名或宿主机目录，请显式对应到上表路径。执行新版本的 `pull` 和 `up -d --wait`，验证健康检查、原账号、文件、团队权限与预览后再恢复写入。从上游迁入时所有人需重新登录。若意外出现初始化提示，立即停服核对数据库挂载。
-3. **回滚时恢复一致的备份。** 停止新版本，保留升级后新增的数据，再恢复旧镜像、旧部署文件及同一时间点的数据库、配置和文件。恢复旧库可能恢复当时的会话与分享，重新开放访问前请复核并撤销已失效的授权。
+### 公网访问与运维
 
-## 二进制与源码构建
+- 默认仅监听本机回环地址。公网使用时通过 VPN 或带身份验证的 HTTPS 网关访问，启用多因素认证和登录限流。限制源站直连，覆盖页面、API、分享和下载，不要缓存 `/api/`。详见[公网部署检查清单][security]。
+- Compose 将 `FB_CACHE_DIR` 设为 `/config/previews`。默认每实例上限为 1024 MiB，保留 720 小时，启动时及之后每小时清理。可用 `FB_CACHE_MAX_SIZE_MB` 和 `FB_CACHE_MAX_AGE` 调整。原文件不计入缓存。
+- 多实例断点续传需要同一份文件、有效的跨节点文件锁和共享的 Redis 上传长度缓存。上线前在目标存储验证并发写入。用过旧版 Redis 示例固定凭据的部署应轮换凭据。
 
-也可从同一 Release 下载 [Linux amd64](https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy/filebrowser-v3.0.0-hy-linux-amd64.tar.gz)、[Linux arm64](https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy/filebrowser-v3.0.0-hy-linux-arm64.tar.gz) 或 [Windows amd64](https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy/filebrowser-v3.0.0-hy-windows-amd64.zip)。用 `SHA256SUMS` 核对后解压。使用非特权账号运行，显式指定文件根目录和独立数据库路径。例如在 Linux 的空工作目录中运行以下命令。
+### 升级与回滚
+
+1. 暂停写入，记录镜像摘要、端口、项目名和实际挂载。用原部署方式停服，同步备份数据库、配置和用户文件。不要执行 `docker compose down -v`，它会删除命名卷。
+2. 校验新版附件，保留原挂载和自定义配置，再执行上面的拉取、启动和健康检查命令。验证原账号、文件、权限与预览后恢复写入。从上游迁入时需重新登录。若意外出现数据库初始化提示，立即停服检查挂载。
+3. 回滚时先保留升级后新增的数据，再恢复旧镜像、部署文件和同一时间点的备份。重新开放访问前复核恢复出来的会话和分享。
+
+## English
+
+This guide covers **HY v3.0.0-hy**. Use the [release assets][release] or the [tagged source][source]. The default branch and the development branch with the same name as the tag may contain different code. Use `compose.ghcr.yaml` for HY. The repository's `compose.yaml` points to the upstream image.
+
+### Features
+
+- Upload, resume transfers, search, preview, edit, move and download files from a browser.
+- Join multiple teams with different permissions in each. An editor in Design can have read-only access in Product. Account permissions and path rules still apply.
+- Preview images, CSV, Office files, EPUB and archives within resource limits. Open entries in RAR, 7z and encrypted ZIP archives on demand. Users with download permission can still download the original file when a preview exceeds a limit.
+- Sign a user out on all devices. Filter application logs by the JSON field `type=audit` to review sign-ins, file operations, membership changes and shares.
+
+### Install with Docker Compose
+
+For a fresh install on Linux, use Docker Engine and Compose v2. For an existing installation, read [Upgrade and rollback](#upgrade-and-rollback) first. The public image supports Linux amd64 and arm64. You can pull it without signing in.
+
+**1. Download and verify.** Start in a new directory. Check for `compose.ghcr.yaml: OK` before continuing.
+
+```bash
+release=https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy
+mkdir filebrowser-hy && cd filebrowser-hy &&
+  curl -fLO "$release/compose.ghcr.yaml" &&
+  curl -fLO "$release/SHA256SUMS" &&
+  sha256sum --check --ignore-missing SHA256SUMS
+```
+
+**2. Check the volumes.** Keep the same deployment directory and Compose project name so subsequent starts reuse the same data.
+
+| Volume | Container path | Contents |
+| --- | --- | --- |
+| `files` | `/srv` | User files. For an existing directory, replace `files:/srv` with a bind mount such as `/data/team-files:/srv` before starting. Check access for UID/GID `1000:1000`. |
+| `config` | `/config` | Back up `settings.json`. The preview cache under `previews/` can be regenerated. |
+| `database` | `/database` | Accounts, permissions, sessions and shares in `filebrowser.db`. Stop the service before backing it up. |
+
+**3. Start and verify.** Run these commands in the deployment directory.
+
+```bash
+docker compose -f compose.ghcr.yaml pull
+docker compose -f compose.ghcr.yaml up -d --wait
+docker compose -f compose.ghcr.yaml ps
+curl -fsS http://127.0.0.1:8080/health
+```
+
+The health check should return `{"status":"OK"}`. Open [http://127.0.0.1:8080](http://127.0.0.1:8080/) on the host. For a remote server, use SSH local port forwarding for setup.
+
+**4. Sign in.** A new database generates a random password for `admin`. Run `docker compose -f compose.ghcr.yaml logs filebrowser` in a trusted terminal to see the first startup messages. Click your username in the sidebar, open **Profile Settings → Change Password**, save and sign in again. Keep startup logs private. Existing databases retain their accounts.
+
+Other options include [Docker without Compose](#docker-run), [Linux and Windows binaries](#downloads) and [building from source](#build-from-source).
+
+### Everyday use
+
+- **Upload and browse.** Open the destination folder. Use **New folder** in the sidebar, choose **Upload** in the toolbar, or drop files onto empty space in the list. By default, click to select and double-click to open. Use Ctrl or Cmd to toggle items and Shift to select a range.
+- **Preview and organize.** Double-click a file to preview it. Select an item to download, move or rename it. Available actions depend on your account and active team.
+- **Share and revoke.** Select a single file or folder and choose **Share**. You need both share and download permissions. Set an expiry and password before copying the link. Without a duration, links never expire. Revoke links under **Settings → Share Management**.
+- **Switch teams.** Use **Switch team** in the sidebar to choose a team or **Personal directory**. Save edits and wait for the upload queue to empty. The change affects other tabs in the same session.
+
+### Set up teams
+
+Team isolation is off by default. Enabling it does not move files. All paths below are relative to the file root, which is `/srv` in the container.
+
+1. Create separate directories such as `/people/lin`, `/teams/design` and `/teams/product`. In **Settings → User Management → Scope**, give each non-admin account its own personal directory. Avoid the root itself, overlapping paths and symbolic links.
+2. Enable **Settings → Global Settings → Isolate team directories** and save. In **Team management → New team**, enter an existing path such as `/teams/design` under **Shared directory**. Select members, then mark individual members **Read only** as needed.
+3. Sign in again with a regular account. Verify that users cannot access unrelated teams or write to read-only folders. Administrators must return to their personal directory to manage settings.
+
+### Network and storage
+
+- Keep the loopback binding. For remote access, use a VPN or an authenticated HTTPS gateway with MFA and login rate limits. Protect the UI, APIs, shares and downloads. Block direct access to the origin and disable caching for `/api/`. See the [deployment checklist in Chinese][security].
+- Compose sets `FB_CACHE_DIR=/config/previews`. The default per-instance preview cache is 1024 MiB with a maximum age of 720 hours. Cleanup runs at startup and hourly. Adjust `FB_CACHE_MAX_SIZE_MB` and `FB_CACHE_MAX_AGE` as needed. Original files do not count toward the cache limit.
+- Resumable uploads across instances require the same files, working cross-host locks and a shared Redis upload-length cache. Test concurrent writes on the target storage. Rotate credentials if your deployment used the old Redis example values.
+
+### Upgrade and rollback
+
+1. Pause writes. Record the image digest, ports, project name and mounts. Stop the service and back up the database, configuration and files together. Avoid `docker compose down -v` because it removes named volumes.
+2. Verify the new assets and preserve the original mounts and custom settings. Pull, start and check health as above. Confirm accounts, files, permissions and previews before reopening writes. Users migrating from upstream must sign in again. If setup unexpectedly creates a new database, stop and check the mounts.
+3. To roll back, save any new data first. Restore the previous image, deployment files and matching backup. Review restored sessions and shares before reopening access.
+
+## Docker run
+
+不使用 Compose 时，可用下面的命令独立启动。它使用另一组命名卷，与 Compose 二选一。首次启动在受信任的终端执行 `docker logs filebrowser-hy` 查看初始化信息。
+
+Use this standalone setup as an alternative to Compose. It creates a separate set of named volumes. On first startup, view the initialization messages with `docker logs filebrowser-hy` in a trusted terminal.
+
+```bash
+docker pull ghcr.io/forthedreamhy/filebrowser:v3.0.0-hy
+docker run -d --name filebrowser-hy --restart unless-stopped \
+  -p 127.0.0.1:8080:80 \
+  -v fb-files:/srv -v fb-config:/config -v fb-database:/database \
+  -e FB_CACHE_DIR=/config/previews \
+  ghcr.io/forthedreamhy/filebrowser:v3.0.0-hy
+```
+
+## Downloads
+
+| 系统 / Platform | 下载 / Download |
+| --- | --- |
+| Linux amd64 | [filebrowser-v3.0.0-hy-linux-amd64.tar.gz][linux64] |
+| Linux arm64 | [filebrowser-v3.0.0-hy-linux-arm64.tar.gz][linuxarm] |
+| Windows amd64 | [filebrowser-v3.0.0-hy-windows-amd64.zip][win64] |
+| Docker Compose | [compose.ghcr.yaml][compose] |
+| SHA-256 | [SHA256SUMS][sums] |
+
+下载对应压缩包和校验文件。校验通过后解压，在解压目录用普通用户运行。首次启动在终端查看管理员初始信息。二进制默认关闭磁盘预览缓存。
+
+Download the archive and checksum file. Verify the archive, extract it and run the program as an unprivileged user from the extracted directory. The first startup prints the initial admin details in the terminal. Disk preview caching is off by default for standalone binaries.
+
+**Linux**
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+解压所选架构的包后运行。Run after extracting the archive for your architecture.
 
 ```bash
 mkdir -p files state
 ./filebrowser --address 127.0.0.1 --port 8080 --root ./files --database ./state/filebrowser.db
 ```
 
-源码构建使用 Go 1.26、Node.js 24 和 pnpm 10.33.4。pnpm 11 会忽略本版本在 `package.json` 中声明的归档预览补丁，导致锁文件校验失败。以下命令通过 `npx` 固定 pnpm 版本，先构建前端，再由 Go 嵌入页面和预览资源。
+**Windows · PowerShell 7**
+
+```powershell
+$archive = 'filebrowser-v3.0.0-hy-windows-amd64.zip'
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash
+if ("$hash  $archive" -notin (Get-Content -LiteralPath SHA256SUMS)) { throw 'SHA-256 mismatch' }
+Expand-Archive -LiteralPath $archive -DestinationPath ./filebrowser-hy
+Set-Location ./filebrowser-hy
+New-Item -ItemType Directory -Path files,state -Force | Out-Null
+./filebrowser.exe --address 127.0.0.1 --port 8080 --root ./files --database ./state/filebrowser.db
+```
+
+## Build from source
+
+使用 Go 1.26、Node.js 24 和 pnpm 10.33.4。先构建前端，Go 再嵌入静态资源。使用完整标签路径可避免检出同名分支。pnpm 11 会忽略此版本的归档预览补丁。
+
+Use Go 1.26, Node.js 24 and pnpm 10.33.4. Build the frontend first so Go can embed its assets. The full tag reference avoids checking out the branch of the same name. pnpm 11 ignores the archive preview patch in this release.
 
 ```bash
 git clone --no-checkout https://github.com/forthedreamhy/filebrowser.git
@@ -104,14 +233,28 @@ go test ./...
 go build -o filebrowser .
 ```
 
-## 维护者发布
+[命令行参数 / CLI reference][cli] · [发布流程 / Release workflow][workflow] · [预览组件声明 / Archive decoder notices][notices]
 
-本仓库的 [HY 发布流程](https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/.github/workflows/release-hy.yml) 由推送 `release/vX.Y.Z-hy` 分支触发。推送前确认已启用 Actions，并同步更新 `version/version.go`、`compose.ghcr.yaml`、README 和 `docs/releases/vX.Y.Z-hy.md`。已存在的版本标签会阻止发布。
+## License
 
-两个 Linux 架构分别构建并验证容器。全部通过后，工作流用 GitHub 自动提供的 `GITHUB_TOKEN` 发布 GHCR 版本镜像和 GitHub Release，无需 Docker Hub 凭据。流程不会更新 `latest`、修改包的可见性或部署到服务器。
+本项目独立维护自 [File Browser][upstream] 派生的 HY 版本。上游已停止维护。请关注[上游安全公告][advisories]。
 
-## 上游与许可
+File Browser HY is an independently maintained fork of [File Browser][upstream]. Upstream maintenance has ended. Review the [upstream security advisories][advisories].
 
-本项目由 [File Browser](https://github.com/filebrowser/filebrowser) 派生，独立维护 HY 版本。上游于 2026 年 9 月 1 日归档，历史风险见[上游安全公告](https://github.com/filebrowser/filebrowser/security/advisories)和[命令执行说明](https://github.com/filebrowser/filebrowser/issues/5199)。
+[Apache License 2.0][license] © File Browser Contributors
 
-[Apache License 2.0](https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/LICENSE) © File Browser Contributors · [归档解码器第三方声明](https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/frontend/public/vendor/archive-NOTICES.txt)
+[release]: https://github.com/forthedreamhy/filebrowser/releases/tag/v3.0.0-hy
+[image]: https://github.com/forthedreamhy/filebrowser/pkgs/container/filebrowser
+[source]: https://github.com/forthedreamhy/filebrowser/tree/refs/tags/v3.0.0-hy
+[security]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/docs/public-access.zh-CN.md
+[cli]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/docs/cli/filebrowser.md
+[workflow]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/.github/workflows/release-hy.yml
+[notices]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/frontend/public/vendor/archive-NOTICES.txt
+[license]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/LICENSE
+[linux64]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy/filebrowser-v3.0.0-hy-linux-amd64.tar.gz
+[linuxarm]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy/filebrowser-v3.0.0-hy-linux-arm64.tar.gz
+[win64]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy/filebrowser-v3.0.0-hy-windows-amd64.zip
+[compose]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy/compose.ghcr.yaml
+[sums]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy/SHA256SUMS
+[upstream]: https://github.com/filebrowser/filebrowser
+[advisories]: https://github.com/filebrowser/filebrowser/security/advisories
