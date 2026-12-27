@@ -17,7 +17,7 @@ env:
 
 jobs:
   build:
-    if: github.repository == 'forthedreamhy/filebrowser'
+    if: github.repository == 'forthedreamhy/filebrowser' && github.event.deleted == false
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +40,8 @@ jobs:
         run: |
           tag=${GITHUB_REF_NAME#release/}
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-hy$ ]]
+          version=$(sed -n 's/^[[:space:]]*Version = "\([^"]*\)".*/\1/p' version/version.go)
+          [[ "v${version,,}" == "$tag" ]] || { echo "version/version.go must match $tag"; exit 1; }
           test -s "docs/releases/$tag.md"
           grep -Fxq "    image: $IMAGE:$tag" compose.ghcr.yaml
           docker compose -f compose.ghcr.yaml config --quiet
@@ -60,7 +62,8 @@ jobs:
           go-version: '1.26.x'
       - name: Test and build
         run: |
-          test "$(pnpm --version)" = "10.33.4"
+          manager=$(node -p "require('./frontend/package.json').packageManager.split('+')[0]")
+          test "pnpm@$(pnpm --version)" = "$manager"
           pnpm --dir frontend install --frozen-lockfile
           pnpm --dir frontend run test
           pnpm --dir frontend run build
@@ -93,17 +96,36 @@ jobs:
         run: |
           set -euo pipefail
           tag=${GITHUB_REF_NAME#release/}
+          # A rerun of just this job does not repeat the build checks.
+          repo="repos/$GITHUB_REPOSITORY"
+          head=$(gh api "$repo/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
+          test "$head" = "$GITHUB_SHA" || { echo "Release branch has moved"; exit 1; }
+          tags=$(gh api "$repo/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$tags"; then
+            echo "Tag $tag already exists. No images were pushed."
+            exit 1
+          fi
+          drafts=$(gh api "$repo/releases?per_page=100" --paginate --jq '.[] | select(.draft) | .tag_name')
+          if grep -Fxq "$tag" <<< "$drafts"; then
+            echo "A draft release already exists for $tag. Review it before retrying."
+            exit 1
+          fi
           assets=("filebrowser-$tag-linux-amd64.tar.gz" "filebrowser-$tag-linux-arm64.tar.gz"
                   "filebrowser-$tag-windows-amd64.zip" compose.ghcr.yaml)
+          test -s notes.md
           sha256sum "${assets[@]}" > SHA256SUMS
-          sha256sum --check SHA256SUMS
-          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           sources=()
           for arch in amd64 arm64; do
             docker load -i "$arch.tar.gz"
             ref="$IMAGE:$GITHUB_SHA-$arch"
-            docker push "$ref"
+            test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$ref")" = "linux/$arch"
+            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = "$GITHUB_SHA"
+            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$ref")" = "$tag"
             sources+=("$ref")
+          done
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for ref in "${sources[@]}"; do
+            docker push "$ref"
           done
           docker buildx imagetools create --tag "$IMAGE:$tag" "${sources[@]}"
           docker buildx imagetools inspect --raw "$IMAGE:$tag" |

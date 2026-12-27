@@ -235,6 +235,16 @@ go build -o filebrowser .
 
 [命令行参数 / CLI reference][cli] · [发布流程 / Release workflow][workflow] · [预览组件声明 / Archive decoder notices][notices]
 
+## Release workflow
+
+推送 `master` 只运行 CI。发布新版本时，从通过 CI 的提交推送 `release/vX.Y.Z-hy` 分支。请先同步 `version/version.go` 中的 `X.Y.Z-HY`、`compose.ghcr.yaml` 的镜像标签和 README，并准备 `docs/releases/vX.Y.Z-hy.md`。不要预先创建同名 Git 标签。
+
+工作流在 amd64 和 arm64 上分别构建并验证容器，再发布 GHCR 版本镜像、Git 标签和 GitHub Release。部署请使用明确的版本标签，工作流不会更新 `latest`。重试前检查发布分支、已有标签和草稿，避免覆盖已发布版本。
+
+Pushing to `master` runs CI only. To publish, push a commit that passed CI to `release/vX.Y.Z-hy`. First align `X.Y.Z-HY` in `version/version.go`, the image tag in `compose.ghcr.yaml` and the README. Add `docs/releases/vX.Y.Z-hy.md`. Leave Git tag creation to the workflow.
+
+After native amd64 and arm64 container checks pass, the workflow publishes the versioned GHCR image, Git tag and GitHub Release. Pin the image version when deploying. The workflow does not update `latest`. Check the release branch, existing tags and draft releases before retrying.
+
 ## License
 
 本项目独立维护自 [File Browser][upstream] 派生的 HY 版本。上游已停止维护。请关注[上游安全公告][advisories]。
@@ -248,7 +258,7 @@ File Browser HY is an independently maintained fork of [File Browser][upstream].
 [source]: https://github.com/forthedreamhy/filebrowser/tree/refs/tags/v3.0.0-hy
 [security]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/docs/public-access.zh-CN.md
 [cli]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/docs/cli/filebrowser.md
-[workflow]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/.github/workflows/release-hy.yml
+[workflow]: https://github.com/forthedreamhy/filebrowser/blob/master/.github/workflows/release-hy.yml
 [notices]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/frontend/public/vendor/archive-NOTICES.txt
 [license]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.0-hy/LICENSE
 [linux64]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.0-hy/filebrowser-v3.0.0-hy-linux-amd64.tar.gz
