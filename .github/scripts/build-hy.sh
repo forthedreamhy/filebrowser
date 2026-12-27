@@ -20,9 +20,6 @@ if [[ "$ARCH" == amd64 ]]; then
   zip -jq "$out/filebrowser-$TAG-windows-amd64.zip" "$context"/{filebrowser.exe,LICENSE,archive-NOTICES.txt}
   sed "s|^    image: .*|    image: $IMAGE:$TAG|" compose.ghcr.yaml > "$out/compose.ghcr.yaml"
   test "$(docker compose -f "$out/compose.ghcr.yaml" config --images)" = "$IMAGE:$TAG"
-  if [[ -s "docs/releases/$TAG.md" ]]; then
-    cp "docs/releases/$TAG.md" "$out/notes.md"
-  fi
 fi
 
 ref="$IMAGE:$TAG-$REVISION-$ARCH"

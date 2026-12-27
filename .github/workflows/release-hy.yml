@@ -41,6 +41,38 @@ jobs:
     needs: validate
     uses: ./.github/workflows/ci.yaml
 
+  notes:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.validate.outputs.revision }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select published HY releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > "$RUNNER_TEMP/published.txt"
+      - name: Prepare bilingual release notes
+        run: |
+          set -euo pipefail
+          if [[ -s "docs/releases/$TAG.md" ]]; then
+            cp "docs/releases/$TAG.md" "$RUNNER_TEMP/notes.md"
+          else
+            python3 .github/scripts/release_notes.py "$TAG" < "$RUNNER_TEMP/published.txt" > "$RUNNER_TEMP/notes.md"
+          fi
+          test -s "$RUNNER_TEMP/notes.md"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: hy-notes
+          path: ${{ runner.temp }}/notes.md
+          if-no-files-found: error
+          retention-days: 2
+
   build:
     needs: validate
     strategy:
@@ -90,7 +122,7 @@ jobs:
           retention-days: 2
 
   publish:
-    needs: [validate, ci, build]
+    needs: [validate, ci, build, notes]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -125,8 +157,7 @@ jobs:
           fi
           assets=("filebrowser-$tag-linux-amd64.tar.gz" "filebrowser-$tag-linux-arm64.tar.gz"
                   "filebrowser-$tag-windows-amd64.zip" compose.ghcr.yaml)
-          notes=(--generate-notes)
-          if [[ -s notes.md ]]; then notes=(--notes-file notes.md); fi
+          test -s notes.md
           sha256sum "${assets[@]}" > SHA256SUMS
           sources=()
           for arch in amd64 arm64; do
@@ -157,7 +188,7 @@ jobs:
           docker buildx imagetools inspect --raw "$IMAGE:$tag" |
             jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64","arm64"]'
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "File Browser HY $tag" "${notes[@]}" "${assets[@]}" SHA256SUMS
+            --title "File Browser HY $tag" --notes-file notes.md "${assets[@]}" SHA256SUMS
 
   latest:
     needs: publish

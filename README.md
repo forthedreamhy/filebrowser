@@ -248,11 +248,17 @@ git tag -a v3.0.2-hy -m "File Browser HY v3.0.2-hy"
 git push origin refs/tags/v3.0.2-hy
 ```
 
-- 支持轻量标签和带注释标签。标签决定发布程序的版本号、镜像名、压缩包名和 Compose 附件中的镜像版本。可在打标签前提交 `docs/releases/<标签>.md`，缺省时 GitHub 自动生成说明。
+- 支持轻量标签和带注释标签。标签决定发布程序的版本号、镜像名、压缩包名和 Compose 附件中的镜像版本。
+- 默认自动生成中英文更新说明。工作流从当前标签的历史中选择版本号低于本版的最高正式 HY Release，按类别列出此后到当前标签的非合并提交，附提交链接和版本对比链接。草稿、预发布和只有标签的版本不参与选择。
+- 提交标题用中文或英文即可。Actions 在只读任务中下载并校验翻译模型，在运行器内翻译标题，无需 API 密钥。机器翻译可能误解技术术语。需要校对或补充升级步骤时，可在打标签前提交双语 `docs/releases/<标签>.md`，该文件会完整替代自动说明。
 - CI 和双架构容器验证全部通过后，工作流发布镜像及带校验和的 GitHub Release。已有版本不会被覆盖。失败后先检查同名草稿及镜像，再从 Actions 重试，不要强制移动标签。
 - `ghcr.io/forthedreamhy/filebrowser:latest` 仅随更高的正式 HY 版本更新。普通提交、草稿、预发布和旧版重跑不会令它回退。需要可重复部署时请固定版本号或镜像摘要。
 
-Both lightweight and annotated tags are supported. The tag sets the binary version, image tag, archive names and Compose image. Optionally commit `docs/releases/<tag>.md` before tagging. Otherwise GitHub generates the release notes.
+Both lightweight and annotated tags are supported. The tag sets the binary version, image tag, archive names and Compose image.
+
+Release notes are generated in Chinese and English. The baseline is the highest lower stable HY release in the tagged commit’s history. Drafts, prereleases and tags without releases are excluded. The notes group non-merge commits by category and link to each commit and the full comparison.
+
+Write commit titles in either language. A read-only job downloads and verifies the translation model, then translates titles on the runner without an API key. Machine translation can misinterpret technical terms. To supply reviewed notes or upgrade instructions, commit a bilingual `docs/releases/<tag>.md` before tagging. This file replaces the generated notes.
 
 CI and native amd64 and arm64 container checks must pass before the workflow publishes the image and GitHub Release with checksums. Check for an existing draft or image before retrying a failed run. Do not move published tags. The public `latest` image advances only to a higher stable HY release. Pin a version or digest for reproducible deployments.
 
