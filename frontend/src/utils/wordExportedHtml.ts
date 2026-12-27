@@ -48,23 +48,28 @@ export function sanitizeWordExportedHtml(html: string): string {
 // 兼容 UTF-16 BOM 与前置 XML 声明的导出格式。
 const HTML_SNIFF_LIMIT = 4096;
 
+function unicodeEncoding(head: Uint8Array) {
+  const [a, b, c] = head;
+  if ((a === 0xff && b === 0xfe) || (a === 0x3c && b === 0)) return "utf-16le";
+  if ((a === 0xfe && b === 0xff) || (a === 0 && b === 0x3c)) return "utf-16be";
+  if (a === 0xef && b === 0xbb && c === 0xbf) return "utf-8";
+}
+
+function documentHead(buffer: ArrayBuffer) {
+  return new Uint8Array(
+    buffer,
+    0,
+    Math.min(buffer.byteLength, HTML_SNIFF_LIMIT)
+  );
+}
+
 export function looksLikeHtmlDocument(buffer: ArrayBuffer): boolean {
   if (buffer.byteLength < 4) {
     return false;
   }
 
-  const head = new Uint8Array(
-    buffer,
-    0,
-    Math.min(buffer.byteLength, HTML_SNIFF_LIMIT)
-  );
-  const utf16le = head[0] === 0xff && head[1] === 0xfe;
-  const utf16be = head[0] === 0xfe && head[1] === 0xff;
-  const text = stripBom(
-    new TextDecoder(
-      utf16le ? "utf-16le" : utf16be ? "utf-16be" : "utf-8"
-    ).decode(head)
-  ).trimStart();
+  const head = documentHead(buffer);
+  const text = new TextDecoder(unicodeEncoding(head)).decode(head).trimStart();
 
   return (
     /^<!doctype\s+html[\s>]/i.test(text) ||
@@ -74,16 +79,19 @@ export function looksLikeHtmlDocument(buffer: ArrayBuffer): boolean {
 }
 
 export function decodeDocumentText(buffer: ArrayBuffer): string {
-  const head = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 2));
-  const utf16le = head[0] === 0xff && head[1] === 0xfe;
-  const utf16be = head[0] === 0xfe && head[1] === 0xff;
-  return stripBom(
-    new TextDecoder(
-      utf16le ? "utf-16le" : utf16be ? "utf-16be" : "utf-8"
-    ).decode(buffer)
-  );
-}
+  const head = documentHead(buffer);
+  const encoding = unicodeEncoding(head);
+  if (encoding) return new TextDecoder(encoding).decode(buffer);
 
-function stripBom(text: string): string {
-  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  // Word/WPS 旧版网页导出常用 GB2312 或 GBK，编码声明可能在 content 属性中。
+  const meta = /<meta\b[^>]*?\bcharset\s*=\s*["']?([\w.-]+)/i.exec(
+    new TextDecoder().decode(head)
+  );
+  let decoder: TextDecoder;
+  try {
+    decoder = new TextDecoder(meta?.[1]);
+  } catch {
+    decoder = new TextDecoder();
+  }
+  return decoder.decode(buffer);
 }

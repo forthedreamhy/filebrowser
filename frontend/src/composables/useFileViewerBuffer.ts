@@ -1,7 +1,10 @@
-import { computed, ref, watch } from "vue";
+import { computed, onWatcherCleanup, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
 import { fetchURL } from "@/api/utils";
+import { documentFormat, exceedsPreviewLimit } from "@/utils/preview";
+import { readPreviewBody } from "@/utils/previewBuffer";
+import { checkArchiveContents } from "@/utils/archiveLimits";
 import { encodePath } from "@/utils/url";
 import { useFileStore } from "@/stores/file";
 
@@ -18,27 +21,43 @@ export function useFileViewerBuffer() {
 
   const load = async () => {
     const req = fileStore.req;
-    const path = req && !req.isDir ? req.path : null;
     file.value = null;
     loadError.value = "";
 
-    if (path === null) {
+    if (!req || req.isDir) {
       return;
     }
 
+    const { path, extension, size } = req;
+    const format = documentFormat(extension);
+    const checkSize = (bytes: number) => {
+      if (format && exceedsPreviewLimit(extension, bytes)) {
+        throw new Error(t("files.previewTooLarge", { limit: format.limitMB }));
+      }
+    };
+
+    // 切换或关闭预览时中止读取。即使再次打开同一路径，也只接受最新请求。
+    const controller = new AbortController();
+    const { signal } = controller;
+    onWatcherCleanup(() => controller.abort());
+    const isCurrent = () => !signal.aborted && fileStore.req?.path === path;
+
     try {
-      const res = await fetchURL(`/api/raw${encodePath(path)}`, {});
-      const buffer = await res.arrayBuffer();
-      // 快速切换文件时较慢的旧请求不应覆盖当前文件的内容。
-      if (fileStore.req?.path !== path) {
-        return;
-      }
-      file.value = buffer;
+      checkSize(size);
+      const res = await fetchURL(`/api/raw${encodePath(path)}`, { signal });
+      if (!isCurrent()) return;
+      // /api/raw 以 202 表示无权读取，不能将响应当成文件交给解析器。
+      if (res.status === 202) throw new Error(t("files.previewFailed"));
+      const buffer = await readPreviewBody(res, signal, checkSize);
+      if (!isCurrent()) return;
+      if (!(await checkArchiveContents(buffer, signal)))
+        throw new Error(t("files.previewResourceLimit"));
+      if (isCurrent()) file.value = buffer;
     } catch (e: any) {
-      if (fileStore.req?.path !== path) {
-        return;
+      if (isCurrent()) {
+        controller.abort();
+        loadError.value = e?.message || t("files.previewFailed");
       }
-      loadError.value = e?.message || t("errors.internal");
     }
   };
 

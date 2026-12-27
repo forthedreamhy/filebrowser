@@ -11,6 +11,8 @@ type Link struct {
 	Hash         string `json:"hash" storm:"id,index"`
 	Path         string `json:"path" storm:"index"`
 	UserID       uint   `json:"userID"`
+	TeamID       uint   `json:"teamID,omitempty"`
+	OwnerScope   string `json:"ownerScope,omitempty"` // Canonical scope at creation, empty for legacy links.
 	Expire       int64  `json:"expire"`
 	PasswordHash string `json:"password_hash,omitempty"`
 	// Token is a random value that will only be set when PasswordHash is set. It is

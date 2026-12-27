@@ -1,5 +1,5 @@
 import { useAuthStore } from "@/stores/auth";
-import { renew, logout } from "@/utils/auth";
+import { logoutLocal, renew, sameSession, syncStoredToken } from "@/utils/auth";
 import { baseURL } from "@/utils/constants";
 import { encodePath } from "@/utils/url";
 
@@ -20,6 +20,7 @@ export async function fetchURL(
   auth = true
 ): Promise<Response> {
   const authStore = useAuthStore();
+  const jwt = authStore.jwt;
 
   opts = opts || {};
   opts.headers = opts.headers || {};
@@ -29,7 +30,7 @@ export async function fetchURL(
   try {
     res = await fetch(`${baseURL}${url}`, {
       headers: {
-        "X-Auth": authStore.jwt,
+        "X-Auth": jwt,
         ...headers,
       },
       ...rest,
@@ -42,22 +43,25 @@ export async function fetchURL(
     throw new StatusError("000 No connection", 0);
   }
 
-  if (auth && res.headers.get("X-Renew-Token") === "true") {
-    await renew(authStore.jwt);
+  if (auth && jwt) {
+    if (res.headers.get("X-Session-Revoked") === "true") {
+      if (sameSession(jwt, authStore.jwt)) logoutLocal();
+    } else if (res.status === 401) {
+      if (!syncStoredToken() && jwt === authStore.jwt) logoutLocal();
+    } else if (
+      res.headers.get("X-Renew-Token") === "true" &&
+      jwt === authStore.jwt
+    ) {
+      await renew(jwt);
+    }
   }
 
   if (res.status < 200 || res.status > 299) {
     const body = await res.text();
-    const error = new StatusError(
+    throw new StatusError(
       body || `${res.status} ${res.statusText}`,
       res.status
     );
-
-    if (auth && res.status == 401) {
-      logout();
-    }
-
-    throw error;
   }
 
   return res;

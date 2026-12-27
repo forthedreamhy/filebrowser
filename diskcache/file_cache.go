@@ -2,27 +2,36 @@ package diskcache
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
+	"time"
 
 	"github.com/spf13/afero"
 )
 
-type FileCache struct {
-	fs afero.Fs
+// A resized preview should never require reading an arbitrary file into RAM.
+const maxEntryBytes = 16 << 20
 
-	// granular locks
-	scopedLocks struct {
-		sync.Mutex
-		sync.Once
-		locks map[string]sync.Locker
-	}
+type cacheFS interface {
+	Open(string) (afero.File, error)
+	OpenFile(string, int, os.FileMode) (afero.File, error)
+	MkdirAll(string, os.FileMode) error
+	Rename(string, string) error
+	Remove(string) error
+}
+
+type FileCache struct {
+	fs     cacheFS
+	maxAge time.Duration
+	// Bound lock memory independently of the number of preview versions.
+	locks [64]sync.RWMutex
 }
 
 func New(fs afero.Fs, root string) *FileCache {
@@ -31,80 +40,95 @@ func New(fs afero.Fs, root string) *FileCache {
 	}
 }
 
-func (f *FileCache) Store(_ context.Context, key string, value []byte) error {
-	mu := f.getScopedLocks(key)
-	mu.Lock()
-	defer mu.Unlock()
-
-	fileName := f.getFileName(key)
-	if err := f.fs.MkdirAll(filepath.Dir(fileName), 0700); err != nil {
-		return err
-	}
-
-	if err := afero.WriteFile(f.fs, fileName, value, 0700); err != nil {
-		return err
-	}
-
-	return nil
+func (f *FileCache) entry(key string) (string, *sync.RWMutex) {
+	sum := sha1.Sum([]byte(key))
+	hash := hex.EncodeToString(sum[:])
+	return filepath.Join(hash[:1], hash[1:3], hash), f.lock(hash)
 }
 
-func (f *FileCache) Load(_ context.Context, key string) (value []byte, exist bool, err error) {
-	r, ok, err := f.open(key)
-	if err != nil || !ok {
-		return nil, ok, err
-	}
-	defer r.Close()
+func (f *FileCache) lock(hash string) *sync.RWMutex {
+	index, _ := strconv.ParseUint(hash[:2], 16, 8)
+	return &f.locks[index%uint64(len(f.locks))]
+}
 
-	value, err = io.ReadAll(r)
+func (f *FileCache) Store(ctx context.Context, key string, value []byte) error {
+	if len(value) == 0 || len(value) > maxEntryBytes {
+		return nil
+	}
+	fileName, mu := f.entry(key)
+	mu.Lock()
+	defer mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	dir := filepath.Dir(fileName)
+	if err := f.fs.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+
+	// Publish only a complete file, retaining the previous version on failure.
+	tmpName := filepath.Join(dir, ".preview-"+rand.Text())
+	tmp, err := f.fs.OpenFile(tmpName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
+		return err
+	}
+	n, err := tmp.Write(value)
+	if err == nil && n != len(value) {
+		err = io.ErrShortWrite
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err == nil {
+		err = f.fs.Rename(tmpName, fileName)
+	}
+	if err != nil {
+		_ = f.fs.Remove(tmpName)
+	}
+	return err
+}
+
+func (f *FileCache) Load(ctx context.Context, key string) (value []byte, exist bool, err error) {
+	fileName, mu := f.entry(key)
+	mu.RLock()
+	defer mu.RUnlock()
+
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	file, err := f.fs.Open(fileName)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, false, err
+	}
+	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxEntryBytes || (f.maxAge > 0 && time.Since(info.ModTime()) >= f.maxAge) {
+		return nil, false, nil
+	}
+	value = make([]byte, info.Size())
+	if _, err = io.ReadFull(file, value); err != nil {
 		return nil, false, err
 	}
 	return value, true, nil
 }
 
 func (f *FileCache) Delete(_ context.Context, key string) error {
-	mu := f.getScopedLocks(key)
+	fileName, mu := f.entry(key)
 	mu.Lock()
 	defer mu.Unlock()
 
-	fileName := f.getFileName(key)
 	if err := f.fs.Remove(fileName); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
-}
-
-func (f *FileCache) open(key string) (afero.File, bool, error) {
-	fileName := f.getFileName(key)
-	file, err := f.fs.Open(fileName)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, false, nil
-		}
-		return nil, false, err
-	}
-
-	return file, true, nil
-}
-
-// getScopedLocks pull lock from the map if found or create a new one
-func (f *FileCache) getScopedLocks(key string) (lock sync.Locker) {
-	f.scopedLocks.Do(func() { f.scopedLocks.locks = map[string]sync.Locker{} })
-
-	f.scopedLocks.Lock()
-	lock, ok := f.scopedLocks.locks[key]
-	if !ok {
-		lock = &sync.Mutex{}
-		f.scopedLocks.locks[key] = lock
-	}
-	f.scopedLocks.Unlock()
-
-	return lock
-}
-
-func (f *FileCache) getFileName(key string) string {
-	hasher := sha1.New()
-	_, _ = hasher.Write([]byte(key))
-	hash := hex.EncodeToString(hasher.Sum(nil))
-	return fmt.Sprintf("%s/%s/%s", hash[:1], hash[1:3], hash)
 }

@@ -29,7 +29,7 @@ import (
 
 var (
 	reSubDirs = regexp.MustCompile("(?i)^sub(s|titles)$")
-	reSubExts = regexp.MustCompile("(?i)(.vtt|.srt|.ass|.ssa)$")
+	reSubExts = regexp.MustCompile(`(?i)\.(vtt|srt|ass|ssa)$`)
 )
 
 // FileInfo describes a file.
@@ -143,9 +143,10 @@ func stat(opts *FileOptions) (*FileInfo, error) {
 		return nil, err
 	}
 
-	// set correct file size in case of symlink
+	// Keep the content length, Last-Modified and preview cache key in sync.
 	if file != nil && file.IsSymlink {
 		file.Size = info.Size()
+		file.ModTime = info.ModTime()
 		file.IsDir = info.IsDir()
 		return file, nil
 	}
@@ -253,7 +254,7 @@ func (i *FileInfo) detectType(modify, saveContent, readHeader bool, calcImgRes b
 		if calcImgRes {
 			resolution, err := calculateImageResolution(i.Fs, i.Path)
 			if err != nil {
-				log.Printf("Error calculating image resolution: %v", err)
+				log.Printf("Error calculating image resolution: %T", err)
 			} else {
 				i.Resolution = resolution
 			}
@@ -293,11 +294,12 @@ func calculateImageResolution(fSys afero.Fs, filePath string) (*ImageResolution,
 	}
 	defer func() {
 		if cErr := file.Close(); cErr != nil {
-			log.Printf("Failed to close file: %v", cErr)
+			log.Printf("Failed to close file: %T", cErr)
 		}
 	}()
 
-	config, _, err := image.DecodeConfig(file)
+	// Resolution is optional. Keep the same header budget as image previews.
+	config, _, err := image.DecodeConfig(io.LimitReader(file, 4<<20))
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +313,7 @@ func calculateImageResolution(fSys afero.Fs, filePath string) (*ImageResolution,
 func (i *FileInfo) readFirstBytes() []byte {
 	reader, err := i.Fs.Open(i.Path)
 	if err != nil {
-		log.Print(err)
+		log.Printf("Failed to open file for type detection: %T", err)
 		i.Type = "blob"
 		return nil
 	}
@@ -320,7 +322,7 @@ func (i *FileInfo) readFirstBytes() []byte {
 	buffer := make([]byte, 512)
 	n, err := reader.Read(buffer)
 	if err != nil && !errors.Is(err, io.EOF) {
-		log.Print(err)
+		log.Printf("Failed to read file header: %T", err)
 		i.Type = "blob"
 		return nil
 	}
@@ -446,7 +448,7 @@ func (i *FileInfo) readListing(checker rules.Checker, readHeader bool, calcImgRe
 		if !file.IsDir && strings.HasPrefix(mime.TypeByExtension(file.Extension), "image/") && calcImgRes {
 			resolution, err := calculateImageResolution(file.Fs, file.Path)
 			if err != nil {
-				log.Printf("Error calculating resolution for image %s: %v", file.Path, err)
+				log.Printf("Error calculating image resolution: %T", err)
 			} else {
 				file.Resolution = resolution
 			}
@@ -508,7 +510,7 @@ func readDirNames(afs afero.Fs, dirname string) ([]os.FileInfo, error) {
 		fPath := path.Join(dirname, name)
 		info, err := lstatIfPossible(afs, fPath)
 		if err != nil {
-			log.Printf("Skipping inaccessible file %s: %v", fPath, err)
+			log.Printf("Skipping inaccessible file: %T", err)
 			continue
 		}
 

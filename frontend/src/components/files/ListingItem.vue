@@ -28,7 +28,7 @@
         v-lazy="thumbnailUrl"
         :alt="name"
       />
-      <i v-else class="material-icons"></i>
+      <i class="material-icons"></i>
     </div>
 
     <div>
@@ -50,6 +50,7 @@ import { useFileStore } from "@/stores/file";
 import { useLayoutStore } from "@/stores/layout";
 
 import { enableThumbs } from "@/utils/constants";
+import { imageLimitBytes } from "@/utils/preview";
 import { filesize } from "@/utils";
 import dayjs from "dayjs";
 import { files as api } from "@/api";
@@ -116,7 +117,11 @@ const thumbnailUrl = computed(() => {
 });
 
 const isThumbsEnabled = computed(() => {
-  return enableThumbs;
+  return (
+    enableThumbs &&
+    authStore.user?.perm.download &&
+    props.size <= imageLimitBytes
+  );
 });
 
 const humanSize = () => {

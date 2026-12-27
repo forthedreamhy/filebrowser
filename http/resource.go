@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,7 +23,15 @@ import (
 	"github.com/spf13/afero"
 )
 
+const csvPreviewLimit = 5 << 20
+
 var resourceGetHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+	encoded := r.Header.Get("X-Encoding") == "true"
+	preview := r.Header.Get("X-Preview")
+	csvPreview := encoded && preview == "csv" && strings.EqualFold(filepath.Ext(r.URL.Path), ".csv")
+	// Office and archive viewers fetch the original bytes separately. Encoded
+	// text is streamed below. Neither needs a duplicate JSON copy.
+	includeContent := preview != "metadata" && !(encoded && (csvPreview || d.user.Perm.Modify))
 	file, err := files.NewFileInfo(&files.FileOptions{
 		Fs:         d.user.Fs,
 		Path:       r.URL.Path,
@@ -30,22 +39,24 @@ var resourceGetHandler = withUser(func(w http.ResponseWriter, r *http.Request, d
 		Expand:     true,
 		ReadHeader: d.server.TypeDetectionByHeader,
 		Checker:    d,
-		Content:    d.user.Perm.Download,
+		Content:    d.user.Perm.Download && includeContent,
 	})
 	if err != nil {
 		return errToStatus(err), err
 	}
 
-	encoding := r.Header.Get("X-Encoding")
 	if file.IsDir {
 		file.Sorting = d.user.Sorting
 		file.ApplySort()
 		return renderJSON(w, r, file)
-	} else if encoding == "true" {
+	} else if encoded {
 		if !d.user.Perm.Download {
 			return http.StatusAccepted, nil
 		}
-		if file.Type != "text" {
+		if csvPreview && file.Size > csvPreviewLimit {
+			return renderJSON(w, r, file)
+		}
+		if file.Type != "text" && !(csvPreview && file.Type == "textImmutable") {
 			return renderJSON(w, r, file)
 		}
 
@@ -55,14 +66,20 @@ var resourceGetHandler = withUser(func(w http.ResponseWriter, r *http.Request, d
 		}
 		defer f.Close()
 
-		data, err := io.ReadAll(f)
+		// A concurrent replacement can invalidate both the preview size check
+		// and Content-Length. Fail before streaming a truncated response.
+		info, err := f.Stat()
 		if err != nil {
-			return http.StatusInternalServerError, err
+			return errToStatus(err), err
+		}
+		if info.Size() != file.Size {
+			return http.StatusConflict, nil
 		}
 
 		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Length", strconv.FormatInt(file.Size, 10))
 		w.WriteHeader(http.StatusOK)
-		_, err = w.Write(data)
+		_, err = io.CopyN(w, f, file.Size)
 		return 0, err
 	}
 
@@ -107,9 +124,9 @@ func resourceDeleteHandler(fileCache FileCache) handleFunc {
 			return errToStatus(err), err
 		}
 
-		err = d.store.Share.DeleteWithPathPrefix(file.Path, d.user.ID)
+		err = d.store.Share.DeleteWithPathPrefix(file.Path, d.user.ID, d.teamID, slashClean(d.user.Scope))
 		if err != nil {
-			log.Printf("WARNING: Error(s) occurred while deleting associated shares with file: %s", err)
+			log.Printf("WARNING: Failed to delete associated shares: %T", err)
 		}
 
 		// delete thumbnails

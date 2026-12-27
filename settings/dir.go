@@ -3,7 +3,6 @@ package settings
 import (
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"path"
 	"regexp"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/spf13/afero"
 
+	fberrors "github.com/filebrowser/filebrowser/v2/errors"
 	"github.com/filebrowser/filebrowser/v2/users"
 )
 
@@ -26,12 +26,16 @@ func (s *Settings) MakeUserDir(username, userScope, serverRoot string) (string, 
 	if userScope == "" && s.CreateUserDir {
 		username = cleanUsername(username)
 		if username == "" || username == "-" || username == "." {
-			log.Printf("create user: invalid user for home dir creation: [%s]", username)
 			return "", errors.New("invalid user for home dir creation")
 		}
 		userScope = path.Join(s.UserHomeBasePath, username)
 	}
 
+	if s.TeamIsolation && path.Join("/", userScope) != "/" {
+		if err := users.CheckTeamDirectory(serverRoot, userScope); err != nil {
+			return "", err
+		}
+	}
 	userScope = path.Join("/", userScope)
 
 	fs := afero.NewBasePathFs(afero.NewOsFs(), serverRoot)
@@ -54,6 +58,9 @@ func (s *Settings) MakeUserDir(username, userScope, serverRoot string) (string, 
 // already owned by another user so that distinct usernames cannot silently
 // share one home directory.
 func (s *Settings) CreateUserHome(user *users.User, serverRoot string, explicitScope bool) (derived bool, err error) {
+	if s.TeamIsolation && !explicitScope && !s.CreateUserDir {
+		return false, fberrors.ErrTeamScope
+	}
 	derived = s.CreateUserDir && !explicitScope
 	if derived {
 		user.Scope = ""

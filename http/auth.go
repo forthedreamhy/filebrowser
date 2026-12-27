@@ -3,7 +3,6 @@ package fbhttp
 import (
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	fbAuth "github.com/filebrowser/filebrowser/v2/auth"
 	fberrors "github.com/filebrowser/filebrowser/v2/errors"
 	"github.com/filebrowser/filebrowser/v2/settings"
+	"github.com/filebrowser/filebrowser/v2/storage"
 	"github.com/filebrowser/filebrowser/v2/users"
 )
 
@@ -25,6 +25,7 @@ const (
 )
 
 type userInfo struct {
+	TeamID                *uint             `json:"teamID,omitempty"`
 	ID                    uint              `json:"id"`
 	Locale                string            `json:"locale"`
 	ViewMode              users.ViewMode    `json:"viewMode"`
@@ -40,7 +41,8 @@ type userInfo struct {
 }
 
 type authToken struct {
-	User userInfo `json:"user"`
+	User      userInfo `json:"user"`
+	SessionID string   `json:"sid"`
 	jwt.RegisteredClaims
 }
 
@@ -114,6 +116,16 @@ func proxyAsserts(r *http.Request, d *data, id uint) bool {
 }
 
 func withUser(fn handleFunc) handleFunc {
+	return withSession(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+		if err := d.applyTeam(d.teamID); err != nil {
+			return errToStatus(err), err
+		}
+		return fn(w, r, d)
+	})
+}
+
+// Logout must still work when the user's team directory is unavailable.
+func withSession(fn handleFunc) handleFunc {
 	return func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 		keyFunc := func(_ *jwt.Token) (interface{}, error) {
 			return d.settings.Key, nil
@@ -126,16 +138,33 @@ func withUser(fn handleFunc) handleFunc {
 			return http.StatusUnauthorized, nil
 		}
 
+		if tk.SessionID == "" || tk.ID == "" {
+			return http.StatusUnauthorized, nil
+		}
+		user, err := d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, tk.User.ID)
+		if errors.Is(err, fberrors.ErrNotExist) {
+			return http.StatusUnauthorized, nil
+		}
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		valid, err := d.store.Sessions.Valid(user.ID, tk.SessionID, tk.ID)
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		if !valid {
+			return http.StatusUnauthorized, nil
+		}
+		d.user, d.sessionID, d.tokenID = user, tk.SessionID, tk.ID
+		if tk.User.TeamID != nil {
+			d.teamID = *tk.User.TeamID
+		}
+
 		expiresSoon := tk.ExpiresAt != nil && time.Until(tk.ExpiresAt.Time) < time.Hour
 		updated := tk.IssuedAt != nil && tk.IssuedAt.Unix() < d.store.Users.LastUpdate(tk.User.ID)
 
 		if expiresSoon || updated {
 			w.Header().Add("X-Renew-Token", "true")
-		}
-
-		d.user, err = d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, tk.User.ID)
-		if err != nil {
-			return http.StatusInternalServerError, err
 		}
 
 		canonicalizeRequestPath(r)
@@ -166,13 +195,17 @@ func loginHandler(tokenExpireTime time.Duration) handleFunc {
 
 		user, err := auther.Auth(r, d.store.Users, d.settings, d.server)
 		switch {
-		case errors.Is(err, os.ErrPermission):
+		case errors.Is(err, os.ErrPermission), errors.Is(err, fberrors.ErrTeamScope):
 			return http.StatusForbidden, nil
 		case err != nil:
 			return http.StatusInternalServerError, err
 		}
 
-		return printToken(w, r, d, user, tokenExpireTime)
+		d.user = user
+		if !d.allowedTeam(user) {
+			return http.StatusForbidden, nil
+		}
+		return printToken(w, d, tokenExpireTime, false)
 	}
 }
 
@@ -227,30 +260,85 @@ var signupHandler = func(w http.ResponseWriter, r *http.Request, d *data) (int, 
 
 	derivedScope, err := d.settings.CreateUserHome(user, d.server.Root, false)
 	if err != nil {
-		return http.StatusInternalServerError, err
+		return errToStatus(err), err
 	}
-
-	log.Printf("new user: %s, home dir: [%s].", user.Username, user.Scope)
 
 	err = d.store.Users.SaveProvisioned(user, derivedScope)
-	if errors.Is(err, fberrors.ErrExist) {
-		return http.StatusConflict, err
-	} else if err != nil {
-		return http.StatusInternalServerError, err
+	if err != nil {
+		return errToStatus(err), err
 	}
 
+	d.auditTargetID = user.ID
 	return http.StatusOK, nil
 }
 
 func renewHandler(tokenExpireTime time.Duration) handleFunc {
 	return withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 		w.Header().Set("X-Renew-Token", "false")
-		return printToken(w, r, d, d.user, tokenExpireTime)
+		return printToken(w, d, tokenExpireTime, false)
 	})
 }
 
-func printToken(w http.ResponseWriter, _ *http.Request, d *data, user *users.User, tokenExpirationTime time.Duration) (int, error) {
+func markSessionRevoked(w http.ResponseWriter) {
+	w.Header().Set("X-Session-Revoked", "true")
+	w.Header().Set("X-Renew-Token", "false")
+}
+
+// The current user may be affected by an account or membership change.
+func checkCurrentSession(w http.ResponseWriter, d *data) error {
+	valid, err := d.store.Sessions.Valid(d.user.ID, d.sessionID, d.tokenID)
+	if err == nil && !valid {
+		markSessionRevoked(w)
+	}
+	return err
+}
+
+var logoutHandler = withSession(func(w http.ResponseWriter, _ *http.Request, d *data) (int, error) {
+	if err := d.store.Sessions.Revoke(d.user.ID, d.sessionID); err != nil {
+		return http.StatusInternalServerError, err
+	}
+	markSessionRevoked(w)
+	return http.StatusNoContent, nil
+})
+
+var revokeHandler = withAdmin(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+	id, err := getUserID(r)
+	if err != nil {
+		return http.StatusBadRequest, err
+	}
+	if _, err := d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, id); err != nil {
+		return errToStatus(err), err
+	}
+	if err := d.store.Sessions.RevokeAll(id); err != nil {
+		return http.StatusInternalServerError, err
+	}
+	if id == d.user.ID {
+		markSessionRevoked(w)
+	}
+	return http.StatusNoContent, nil
+})
+
+func printToken(w http.ResponseWriter, d *data, tokenExpirationTime time.Duration, switching bool) (int, error) {
+	user := d.user
+	now := time.Now()
+	expires := now.Add(tokenExpirationTime)
+	var session storage.Session
+	var err error
+	if d.sessionID == "" {
+		session, err = d.store.Sessions.Start(user, expires)
+	} else if switching {
+		session, err = d.store.Sessions.Switch(user.ID, d.sessionID, d.tokenID, expires)
+	} else {
+		session, err = d.store.Sessions.Renew(user.ID, d.sessionID, d.tokenID, expires)
+	}
+	if errors.Is(err, fberrors.ErrNotExist) {
+		return http.StatusUnauthorized, nil
+	}
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
 	claims := &authToken{
+		SessionID: session.ID,
 		User: userInfo{
 			ID:                    user.ID,
 			Locale:                user.Locale,
@@ -266,12 +354,16 @@ func printToken(w http.ResponseWriter, _ *http.Request, d *data, user *users.Use
 			AceEditorTheme:        user.AceEditorTheme,
 		},
 		RegisteredClaims: jwt.RegisteredClaims{
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(tokenExpirationTime)),
+			ID:        session.TokenID,
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(time.Unix(session.ExpiresAt, 0)),
 			Issuer:    "File Browser",
 		},
 	}
 
+	if d.settings.TeamIsolation {
+		claims.User.TeamID = &d.teamID
+	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	signed, err := token.SignedString(d.settings.Key)
 	if err != nil {
@@ -279,6 +371,7 @@ func printToken(w http.ResponseWriter, _ *http.Request, d *data, user *users.Use
 	}
 
 	w.Header().Set("Content-Type", "text/plain")
+	w.Header().Set("Cache-Control", "no-store")
 	if _, err := w.Write([]byte(signed)); err != nil {
 		return http.StatusInternalServerError, err
 	}

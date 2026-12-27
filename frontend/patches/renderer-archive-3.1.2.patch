@@ -1,0 +1,63 @@
+diff --git a/dist/archive.js b/dist/archive.js
+--- a/dist/archive.js
++++ b/dist/archive.js
+@@ -524,5 +524,5 @@
+     const getArchiveStats = () => {
+         const totalSize = entries.reduce((sum, entry) => sum + entry.size, 0);
+-        const previewableCount = entries.filter(entry => entry.previewable).length;
++        const previewableCount = entries.filter(entry => entry.previewable && entry.size <= maxEntryPreviewSize).length;
+         return {
+             count: entries.length,
+@@ -732,5 +732,20 @@
+         archiveNotice = '';
+         try {
+-            if (hasLegacyGbkZipFilenames && !isLikelyEncryptedArchive(buffer, filename)) {
++            // A reader that enforces limits must never fall back to unrestricted extraction.
++            const reader = archiveOptions?.openReader?.(buffer, filename);
++            if (reader) {
++                archiveReader = reader;
++                const result = await reader.list(retry => requestAndApplyPassword(retry ? 'invalid-password' : 'encrypted'));
++                encrypted = result.encrypted;
++                entries = comicBook.sortEntries(flattenArchiveObject(result.files));
++                syncState();
++                renderEntryList();
++                comicBook.onEntriesReady();
++                return;
++            }
++            // libarchive reports an empty directory for ordinary single-file gzip streams.
++            const singleGzip = /\.gz$/i.test(filename) && !/\.tar\.gz$/i.test(filename)
++                && buffer.byteLength >= 2 && new DataView(buffer).getUint16(0) === 0x1f8b;
++            if (singleGzip || (hasLegacyGbkZipFilenames && !isLikelyEncryptedArchive(buffer, filename))) {
+                 if (await tryOpenArchiveWithFallback({ showWorkerFallbackNotice: false })) {
+                     return;
+@@ -838,5 +853,7 @@
+             setError(t('archive.error.entryTooLarge', {
+                 name: entry.name,
+-                size: formatArchiveBytes(previewSize),
++                size: formatArchiveBytes(previewSize) === formatArchiveBytes(maxEntryPreviewSize)
++                    ? previewSize.toLocaleString() + ' B'
++                    : formatArchiveBytes(previewSize),
+                 limit: formatArchiveBytes(maxEntryPreviewSize),
+             }));
+@@ -879,5 +896,8 @@
+             link.click();
+             link.remove();
+         }
++        catch (reason) {
++            setError(normalizeWorkerError(reason));
++        }
+         finally {
+             setLoading(false);
+diff --git a/dist/archiveFallback.js b/dist/archiveFallback.js
+--- a/dist/archiveFallback.js
++++ b/dist/archiveFallback.js
+@@ -269,5 +269,9 @@
+         const isTarGz = lower.endsWith('.tar.gz') || lower.endsWith('.tgz');
+         if (!isTarGz) {
++            // A TAR stream named only .gz still needs the worker's directory reader.
++            if (bytes.length >= 512 && String.fromCharCode(...bytes.subarray(257, 262)) === 'ustar') {
++                return null;
++            }
+             const name = getGzipEntryName(filename);
+             return [createEntryView({
+                     path: name,

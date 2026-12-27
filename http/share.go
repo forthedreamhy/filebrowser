@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,6 +60,17 @@ func withPermShare(fn handleFunc) handleFunc {
 	})
 }
 
+func (d *data) currentShare(link *share.Link) bool {
+	return link.TeamID == d.teamID && (link.OwnerScope == "" || link.OwnerScope == slashClean(d.user.Scope))
+}
+
+func (d *data) filterShares(links []*share.Link) []*share.Link {
+	if d.user.Perm.Admin {
+		return links
+	}
+	return slices.DeleteFunc(links, func(link *share.Link) bool { return !d.currentShare(link) })
+}
+
 var shareListHandler = withPermShare(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 	var (
 		s   []*share.Link
@@ -84,7 +96,7 @@ var shareListHandler = withPermShare(func(w http.ResponseWriter, r *http.Request
 		return s[i].Expire < s[j].Expire
 	})
 
-	return renderJSON(w, r, toShareResponses(s))
+	return renderJSON(w, r, toShareResponses(d.filterShares(s)))
 })
 
 var shareGetsHandler = withPermShare(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
@@ -105,7 +117,7 @@ var shareGetsHandler = withPermShare(func(w http.ResponseWriter, r *http.Request
 		return http.StatusInternalServerError, err
 	}
 
-	return renderJSON(w, r, toShareResponses(s))
+	return renderJSON(w, r, toShareResponses(d.filterShares(s)))
 })
 
 func getSharesForAdminPath(d *data, path string) ([]*share.Link, error) {
@@ -126,7 +138,13 @@ func getSharesForAdminPath(d *data, path string) ([]*share.Link, error) {
 			}
 			owners[link.UserID] = owner // owner is nil on ErrNotExist
 		}
-		if owner != nil && filepath.Clean(owner.FullPath(link.Path)) == adminPath {
+		if link.TeamID != 0 {
+			if filepath.Clean(filepath.Join(d.server.Root, link.OwnerScope, link.Path)) == adminPath {
+				filtered = append(filtered, link)
+			}
+			continue
+		}
+		if owner != nil && (link.OwnerScope == "" || link.OwnerScope == slashClean(owner.Scope)) && filepath.Clean(owner.FullPath(link.Path)) == adminPath {
 			filtered = append(filtered, link)
 		}
 	}
@@ -147,7 +165,7 @@ var shareDeleteHandler = withPermShare(func(_ http.ResponseWriter, r *http.Reque
 		return errToStatus(err), err
 	}
 
-	if link.UserID != d.user.ID && !d.user.Perm.Admin {
+	if !d.user.Perm.Admin && (link.UserID != d.user.ID || !d.currentShare(link)) {
 		return http.StatusForbidden, nil
 	}
 
@@ -176,7 +194,8 @@ var sharePostHandler = withPermShare(func(w http.ResponseWriter, r *http.Request
 		defer r.Body.Close()
 	}
 
-	bytes := make([]byte, 6)
+	// 144 random bits keep new share IDs unpadded in URL-safe base64.
+	bytes := make([]byte, 18)
 	_, err := rand.Read(bytes)
 	if err != nil {
 		return http.StatusInternalServerError, err
@@ -226,6 +245,8 @@ var sharePostHandler = withPermShare(func(w http.ResponseWriter, r *http.Request
 		Hash:         str,
 		Expire:       expire,
 		UserID:       d.user.ID,
+		TeamID:       d.teamID,
+		OwnerScope:   slashClean(d.user.Scope),
 		PasswordHash: string(hash),
 		Token:        token,
 	}

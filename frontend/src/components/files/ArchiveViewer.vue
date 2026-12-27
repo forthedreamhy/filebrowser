@@ -29,14 +29,22 @@ import archiveRenderer from "@file-viewer/renderer-archive";
 import textRenderer from "@file-viewer/renderer-text";
 import wordRenderer from "@file-viewer/renderer-word";
 import presentationRenderer from "@file-viewer/renderer-presentation";
-import spreadsheetRenderer from "@file-viewer/renderer-spreadsheet";
+import spreadsheetRenderer from "@/utils/spreadsheetRenderer";
+import workerUrl from "@file-viewer/renderer-spreadsheet/worker/sheet.worker.js?url";
 
-import type { FileViewerOptions } from "@file-viewer/vue3";
+import type { FileRenderContext, FileViewerOptions } from "@file-viewer/vue3";
 import { useFileViewerBuffer } from "@/composables/useFileViewerBuffer";
+import {
+  archiveEntryLimit,
+  canExtractEntry,
+  checkArchiveContents,
+} from "@/utils/archiveLimits";
+import { openArchiveReader } from "@/utils/archiveReader";
+import { documentFormat } from "@/utils/preview";
 import { staticURL } from "@/utils/constants";
 import { useI18n } from "vue-i18n";
 
-const { locale } = useI18n();
+const { locale, t } = useI18n();
 const { file, loadError, name } = useFileViewerBuffer();
 const viewerRoot = ref<HTMLElement | null>(null);
 
@@ -51,9 +59,10 @@ const syncEmptyLayout = () => {
 
   const shells = viewerRoot.value.querySelectorAll(".archive-shell");
   shells.forEach((shell) => {
-    const nested = shell.querySelector(".archive-nested-target");
-    const empty = nested?.querySelector(":scope > .archive-empty");
-    const preview = shell.querySelector(".archive-preview");
+    const preview = shell.querySelector(":scope > .archive-preview");
+    const empty = preview?.querySelector(
+      ":scope > .archive-nested-target > .archive-empty"
+    );
     const shellEl = shell as HTMLElement;
     const previewEl = preview as HTMLElement | null;
 
@@ -66,6 +75,7 @@ const syncEmptyLayout = () => {
       shellEl.style.width = "auto";
       shellEl.style.height = "auto";
       shellEl.style.gridTemplateColumns = "1fr";
+      shellEl.style.gridTemplateRows = "1fr";
       if (previewEl) previewEl.style.display = "none";
       // Lock the sidebar open and hide the "Hide archive file list" toggle
       // while no entry is selected, because there is no preview to expand back
@@ -77,6 +87,7 @@ const syncEmptyLayout = () => {
       shellEl.style.width = "";
       shellEl.style.height = "";
       shellEl.style.gridTemplateColumns = "";
+      shellEl.style.gridTemplateRows = "";
       if (previewEl) previewEl.style.display = "";
       shellEl.classList.remove("archive-empty-preview");
     }
@@ -91,7 +102,31 @@ const renderers = [
   presentationRenderer,
   spreadsheetRenderer,
   archiveRenderer,
-] as unknown as FileViewerOptions["renderers"];
+].map((plugin) => ({
+  ...plugin,
+  // Nested files bypass useFileViewerBuffer. Check the extracted bytes
+  // before dispatching them to an Office renderer or opening another archive.
+  handlers: plugin.handlers?.map((registration) => ({
+    ...registration,
+    async handler(
+      buffer: ArrayBuffer,
+      target: HTMLDivElement,
+      type?: string,
+      context?: FileRenderContext
+    ) {
+      const parent = target.closest(".archive-shell");
+      if (
+        parent &&
+        (buffer.byteLength > archiveEntryLimit ||
+          (plugin === archiveRenderer &&
+            parent.parentElement?.closest(".archive-shell")) ||
+          !(await checkArchiveContents(buffer, context?.signal)))
+      )
+        throw new Error(t("files.previewResourceLimit"));
+      return registration.handler(buffer, target, type, context);
+    },
+  })),
+})) as unknown as FileViewerOptions["renderers"];
 
 const options = computed<FileViewerOptions>(() => ({
   rendererMode: "replace",
@@ -107,11 +142,25 @@ const options = computed<FileViewerOptions>(() => ({
   locale: locale.value === "zh-cn" ? "zh-CN" : "en-US",
   fit: "contain",
   styleIsolation: "none",
+  spreadsheet: { workerUrl },
+  presentation: { pptCache: false },
   // libarchive.js worker + wasm must be served explicitly: the renderer's
   // default probe of `vendor/libarchive/worker-bundle.js` hits the SPA
   // fallback and returns HTML, so pass URLs under the static route where the
   // Go server actually serves embedded files.
   archive: {
+    // 缓存键不包含原始文件路径或团队，同名同大小的压缩包可能命中旧内容。
+    cache: false,
+    maxArchiveSize: documentFormat(".zip")!.limitMB * 1024 * 1024,
+    maxEntryPreviewSize: archiveEntryLimit,
+    entryActions: {
+      download: ({ size }: { size: number }) => canExtractEntry(size),
+    },
+    openReader: (buffer: ArrayBuffer, filename: string) =>
+      openArchiveReader(buffer, filename, {
+        limit: t("files.previewResourceLimit"),
+        failed: t("files.previewFailed"),
+      }),
     workerUrl: `${staticURL}/vendor/libarchive/worker-bundle.js`,
     wasmUrl: `${staticURL}/vendor/libarchive/libarchive.wasm`,
   },
@@ -150,10 +199,10 @@ onUnmounted(() => {
 </style>
 
 <style>
-.archive-viewer {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: stretch !important;
+/* The renderer also uses .archive-viewer on its inner two-pane grid. */
+.archive-viewer:not(.archive-shell) {
+  display: flex;
+  flex-direction: column;
 }
 
 .archive-viewer .ff-file-viewer-vue3,
@@ -182,14 +231,25 @@ onUnmounted(() => {
   scrollbar-color: rgba(128, 128, 128, 0.55) rgba(128, 128, 128, 0.15);
 }
 
-/* When no file is selected, the preview pane only contains the empty-state
-   placeholder inside .archive-nested-target. Hide that pane and let the file
-   list span the full width. */
-.archive-shell:has(.archive-nested-target > .archive-empty) {
-  grid-template-columns: 1fr !important;
+.archive-shell > .archive-preview {
+  /* 库内的 main 元素不应继承应用为侧栏预留的外边距。 */
+  margin: 0;
 }
 
-.archive-shell:has(.archive-nested-target > .archive-empty) .archive-preview {
+/* 仅检查当前层的空状态，避免内层压缩包未选文件时外层预览也被收起。 */
+.archive-shell:has(
+  > .archive-preview > .archive-nested-target > .archive-empty
+) {
+  grid-template-columns: 1fr !important;
+  grid-template-rows: 1fr !important;
+}
+
+.archive-shell:has(> .archive-preview > .archive-nested-target > .archive-empty)
+  > .archive-preview,
+.archive-shell:has(> .archive-preview > .archive-nested-target > .archive-empty)
+  > .archive-sidebar
+  > .archive-head
+  .archive-sidebar-toggle {
   display: none !important;
 }
 

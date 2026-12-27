@@ -25,6 +25,8 @@ func NewStorage(db *storm.DB) (*storage.Storage, error) {
 	return &storage.Storage{
 		Auth:     authStore,
 		Users:    userStore,
+		Teams:    teamStore{db: db},
+		Sessions: sessionStore{db: db},
 		Share:    shareStore,
 		Settings: settingsStore,
 	}, nil

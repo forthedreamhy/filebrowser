@@ -4,16 +4,24 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@file-viewer/renderer-archive@3.1.2':
+    hash: 142548d6f99a881f50b7cf1d0a2ea32a2ca40f04e0f8270156dc8bf5d91b2ce8
+    path: patches/renderer-archive-3.1.2.patch
+
 importers:
 
   .:
     dependencies:
+      7z-wasm:
+        specifier: 1.2.0
+        version: 1.2.0
       '@chenfengyuan/vue-number-input':
         specifier: ^2.0.1
         version: 2.0.1(vue@3.5.34(typescript@5.9.3))
       '@file-viewer/renderer-archive':
         specifier: ^3.1.2
-        version: 3.1.2
+        version: 3.1.2(patch_hash=142548d6f99a881f50b7cf1d0a2ea32a2ca40f04e0f8270156dc8bf5d91b2ce8)
       '@file-viewer/renderer-presentation':
         specifier: ^3.1.2
         version: 3.1.2
@@ -35,6 +43,9 @@ importers:
       '@vueuse/integrations':
         specifier: ^14.0.0
         version: 14.3.0(focus-trap@8.0.0)(jwt-decode@4.0.0)(vue@3.5.34(typescript@5.9.3))
+      '@zip.js/zip.js':
+        specifier: 2.29.0
+        version: 2.29.0
       ace-builds:
         specifier: ^1.43.2
         version: 1.44.0
@@ -188,6 +199,9 @@ importers:
         version: 3.2.9(typescript@5.9.3)
 
 packages:
+
+  7z-wasm@1.2.0:
+    resolution: {integrity: sha512-AZjtWXFleAe5nQ27JYISs70cICjO0zZr4LU45I9pXKcrhG0qiEWgq3Vjwr9JHHihFLuqgc7uSHYVn/z3vXCjdw==}
 
   '@babel/code-frame@7.29.0':
     resolution: {integrity: sha512-9NhCeYjq9+3uxgdtp20LSiJXJvN0FeCtNGpJxuMFZ1Kv3cWUNb6DOhJwUvcVCzKGR66cw4njwM6hrJLqgOwbcw==}
@@ -1890,6 +1904,10 @@ packages:
     resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
     engines: {node: '>=14.6'}
 
+  '@zip.js/zip.js@2.29.0':
+    resolution: {integrity: sha512-RAgCRMFlqMW7punSG6UsDxlBQePfIlFR6dKLyVUS/TsLT0cO15Zjhl2HRL4g6Ca/580/QCGB4S5mvEsrVX+KHg==}
+    engines: {bun: '>=0.7.0', deno: '>=1.0.0', node: '>=18.0.0'}
+
   ace-builds@1.44.0:
     resolution: {integrity: sha512-PFNMSYqFdEUkul2Ntud0HvA09AgY+F1ag0UYdpMH60wNI/qOA8cB8tlTgoALMEwIdUPJK2CjrIQ7OnbiSS/ugQ==}
 
@@ -3279,6 +3297,8 @@ packages:
 
 snapshots:
 
+  7z-wasm@1.2.0: {}
+
   '@babel/code-frame@7.29.0':
     dependencies:
       '@babel/helper-validator-identifier': 7.28.5
@@ -4192,7 +4212,7 @@ snapshots:
       tinycolor2: 1.6.0
       utif: 3.1.0
 
-  '@file-viewer/renderer-archive@3.1.2':
+  '@file-viewer/renderer-archive@3.1.2(patch_hash=142548d6f99a881f50b7cf1d0a2ea32a2ca40f04e0f8270156dc8bf5d91b2ce8)':
     dependencies:
       '@file-viewer/core': 3.1.2
       jszip: 3.10.2
@@ -5004,6 +5024,8 @@ snapshots:
   '@xmldom/xmldom@0.8.11': {}
 
   '@xmldom/xmldom@0.9.12': {}
+
+  '@zip.js/zip.js@2.29.0': {}
 
   ace-builds@1.44.0: {}
 

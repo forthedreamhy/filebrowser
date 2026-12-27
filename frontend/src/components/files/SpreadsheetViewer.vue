@@ -24,7 +24,8 @@
 import { computed } from "vue";
 import { FileViewer } from "@file-viewer/vue3";
 import "@file-viewer/vue3/dist/file-viewer3.css";
-import spreadsheetRenderer from "@file-viewer/renderer-spreadsheet";
+import spreadsheetRenderer from "@/utils/spreadsheetRenderer";
+import workerUrl from "@file-viewer/renderer-spreadsheet/worker/sheet.worker.js?url";
 
 import type { FileViewerOptions } from "@file-viewer/vue3";
 import { useFileViewerBuffer } from "@/composables/useFileViewerBuffer";
@@ -39,6 +40,8 @@ const renderers = spreadsheetRenderer as FileViewerOptions["renderers"];
 const options = computed<FileViewerOptions>(() => ({
   rendererMode: "replace",
   renderers,
+  // 由 Vite 发布本地 Worker，保留库内自动选择及主线程回退。
+  spreadsheet: { workerUrl },
   theme: getTheme() === "dark" ? "dark" : "light",
   locale: locale.value === "zh-cn" ? "zh-CN" : "en-US",
   fit: "contain",

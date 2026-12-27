@@ -8,6 +8,10 @@ export async function get(id: number) {
   return fetchJSON<IUser>(`/api/users/${id}`, {});
 }
 
+export async function revoke(id: number) {
+  await fetchURL(`/api/users/${id}/revoke`, { method: "POST" });
+}
+
 export async function create(user: IUser, currentPassword: string) {
   const res = await fetchURL(`/api/users`, {
     method: "POST",

@@ -8,10 +8,6 @@
   flex-wrap: wrap;
 }
 
-html[dir="rtl"] .dashboard .row {
-  margin-right: 16em;
-}
-
 .dashboard .row .column {
   display: flex;
   padding: 0 0.5em;
@@ -64,10 +60,6 @@ p code {
   border-bottom: 2px solid var(--divider);
 }
 
-html[dir="rtl"] .dashboard #nav .wrapper {
-  margin-right: 16em;
-}
-
 .dashboard #nav ul {
   list-style: none;
   display: flex;
@@ -94,7 +86,7 @@ html[dir="rtl"] .dashboard #nav .wrapper {
 
 .dashboard #nav ul li.active {
   border-color: var(--blue);
-  color: var(--blue);
+  color: var(--accent-text);
 }
 
 .dashboard #nav ul li.active::before {
@@ -111,6 +103,25 @@ html[dir="rtl"] .dashboard #nav .wrapper {
 .dashboard #nav i {
   font-size: 1em;
   vertical-align: middle;
+}
+
+@media (max-width: 56rem) {
+  .dashboard #nav .wrapper {
+    min-width: 0;
+  }
+
+  .dashboard #nav ul {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .dashboard #nav ul a {
+    flex: 1 0 auto;
+  }
+
+  .dashboard #nav ul li {
+    padding: 1em 0.55em;
+  }
 }
 
 table {
@@ -161,15 +172,13 @@ table tr > *:last-child {
   margin: 0 0 1rem 0;
   background: var(--surfacePrimary);
   color: var(--textSecondary);
-  border-radius: 2px;
-  box-shadow:
-    0 2px 2px 0 rgba(0, 0, 0, 0.14),
-    0 1px 5px 0 rgba(0, 0, 0, 0.12),
-    0 3px 1px -2px rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--borderPrimary);
+  border-radius: 0.875rem;
   overflow: auto;
 }
 
 .card.floating {
+  box-shadow: var(--popup-shadow);
   position: fixed;
   top: 50%;
   left: 50%;
@@ -254,6 +263,12 @@ body.rtl .card .card-action {
 
 .card#download {
   max-width: 15em;
+}
+
+.card#share td:first-child {
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, monospace;
+  font-size: 0.875em;
 }
 
 .card#share input,

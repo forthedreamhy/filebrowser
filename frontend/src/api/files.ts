@@ -4,21 +4,32 @@ import { baseURL } from "@/utils/constants";
 import { upload as postTus, useTus } from "./tus";
 import { createURL, fetchURL, removePrefix, StatusError } from "./utils";
 import { isEncodableResponse, makeRawResource } from "@/utils/encodings";
+import { documentFormat } from "@/utils/preview";
 
-export async function fetch(url: string, signal?: AbortSignal) {
+export async function fetch(
+  url: string,
+  signal?: AbortSignal,
+  editAsText = false
+) {
   const encoding = isEncodableResponse(url);
+  const kind = documentFormat(url.slice(url.lastIndexOf(".")))?.kind;
+  const metadataOnly = kind && kind !== "markdown" && kind !== "csv";
   url = removePrefix(url);
   const res = await fetchURL(`/api/resources${url}`, {
     signal,
     headers: {
       "X-Encoding": encoding ? "true" : "false",
+      ...(encoding && !editAsText ? { "X-Preview": "csv" } : {}),
+      ...(metadataOnly ? { "X-Preview": "metadata" } : {}),
     },
   });
 
+  if (res.status === 202) throw new StatusError("Forbidden", 403);
   let data: Resource;
   try {
     if (res.headers.get("Content-Type") == "application/octet-stream") {
       data = await makeRawResource(res, url);
+      if (!useAuthStore().user?.perm.modify) data.type = "textImmutable";
     } else {
       data = (await res.json()) as Resource;
     }

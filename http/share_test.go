@@ -1,6 +1,8 @@
 package fbhttp
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -8,10 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/asdine/storm/v3"
-	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/filebrowser/filebrowser/v2/settings"
 	"github.com/filebrowser/filebrowser/v2/share"
@@ -75,7 +75,7 @@ func TestAdminShareGetsHandlerMatchesOwnerScope(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to construct request: %v", err)
 	}
-	req.Header.Set("X-Auth", signShareTestToken(t, admin.ID, admin.Username, adminPerm, key))
+	req.Header.Set("X-Auth", signUserToken(t, st, admin.ID, key))
 
 	rec := httptest.NewRecorder()
 	handle(shareGetsHandler, "", st, &settings.Server{Root: root}).ServeHTTP(rec, req)
@@ -109,7 +109,7 @@ func TestSharePostHandlerDoesNotLeakSecrets(t *testing.T) {
 	key := []byte("test-signing-key")
 	perm := users.Permissions{Share: true, Download: true}
 	st := scopedUserStorage(t, userScope, perm, key)
-	signed := signToken(t, perm, key)
+	signed := signToken(t, st, key)
 
 	body := `{"password":"ShareSecret123!","expires":"24","unit":"hours"}`
 	req, _ := http.NewRequest(http.MethodPost, "/file.txt", strings.NewReader(body))
@@ -146,19 +146,43 @@ func TestSharePostHandlerDoesNotLeakSecrets(t *testing.T) {
 	}
 }
 
-func signShareTestToken(t *testing.T, id uint, username string, perm users.Permissions, key []byte) string {
-	t.Helper()
+func TestShareIDCompatibility(t *testing.T) {
+	root := t.TempDir()
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		t.Fatal(err)
+	}
+	perm := users.Permissions{Share: true, Download: true}
+	st := scopedUserStorage(t, root, perm, key)
+	server := &settings.Server{Root: root}
+	legacy := &share.Link{Hash: "legacy01", UserID: 1, Path: "/"}
+	if err := st.Share.Save(legacy); err != nil {
+		t.Fatal(err)
+	}
 
-	claims := &authToken{
-		User: userInfo{ID: id, Username: username, Perm: perm},
-		RegisteredClaims: jwt.RegisteredClaims{
-			IssuedAt:  jwt.NewNumericDate(time.Now().Add(-time.Minute)),
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
-		},
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("{}"))
+	req.Header.Set("X-Auth", signToken(t, st, key))
+	rec := httptest.NewRecorder()
+	handle(sharePostHandler, "", st, server).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("creating share returned %d", rec.Code)
 	}
-	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(key)
-	if err != nil {
-		t.Fatalf("failed to sign token: %v", err)
+	var created shareResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
 	}
-	return signed
+	id, err := base64.RawURLEncoding.DecodeString(created.Hash)
+	if err != nil || len(id) != 18 {
+		t.Errorf("expected a URL-safe share ID encoding 18 bytes, got %d bytes (%v)", len(id), err)
+	}
+
+	const prefix = "/api/public/share/"
+	public := handle(publicShareHandler, prefix, st, server)
+	for name, hash := range map[string]string{"legacy": legacy.Hash, "new": created.Hash} {
+		rec := httptest.NewRecorder()
+		public.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, prefix+hash, nil))
+		if rec.Code != http.StatusOK {
+			t.Errorf("opening %s share returned %d", name, rec.Code)
+		}
+	}
 }

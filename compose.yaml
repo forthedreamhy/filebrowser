@@ -9,11 +9,13 @@ services:
     volumes:
       - filebrowser:/flux/vault
     environment:
-      - FB_REDIS_CACHE_URL=redis://default:filebrowser@redis:6379 # Use rediss:// for ssl
+      - FB_REDIS_CACHE_URL=redis://default:${REDIS_PASSWORD:?Set REDIS_PASSWORD to a random hex string}@redis:6379 # Use rediss:// for ssl
 
   redis:
     container_name: redis
     image: redis:latest
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD to a random hex string}
     networks:
       - filebrowser
     command:
@@ -21,7 +23,7 @@ services:
       - -c
       - |
         cat > /tmp/users.acl <<EOF
-        user default on >filebrowser ~* +@all
+        user default on >$$REDIS_PASSWORD ~* +@all
         EOF
         redis-server --aclfile /tmp/users.acl
 

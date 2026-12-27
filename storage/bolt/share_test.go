@@ -68,7 +68,7 @@ func TestDeleteWithPathPrefix(t *testing.T) {
 	// User 1 deletes their directory /a. Only user 1's /a and its descendants
 	// should be removed; /abc (sibling sharing a byte prefix) and all of user
 	// 2's links must remain.
-	if err := s.DeleteWithPathPrefix("/a", 1); err != nil {
+	if err := s.DeleteWithPathPrefix("/a", 1, 0, "/"); err != nil {
 		t.Fatalf("DeleteWithPathPrefix returned error: %v", err)
 	}
 
@@ -96,7 +96,7 @@ func TestDeleteWithPathPrefixTrailingSlash(t *testing.T) {
 		{Hash: "u1-a", Path: "/a", UserID: 1},
 		{Hash: "u1-a-child", Path: "/a/child.txt", UserID: 1},
 		{Hash: "u1-abc", Path: "/abc", UserID: 1}, // sibling sharing a byte prefix
-		{Hash: "u2-a", Path: "/a", UserID: 2},      // other user, must remain
+		{Hash: "u2-a", Path: "/a", UserID: 2},     // other user, must remain
 	}
 	for _, l := range links {
 		if err := s.Save(l); err != nil {
@@ -106,7 +106,7 @@ func TestDeleteWithPathPrefixTrailingSlash(t *testing.T) {
 
 	// Delete with a trailing slash, as the resource delete handler does for a
 	// directory request like DELETE /api/resources/a/.
-	if err := s.DeleteWithPathPrefix("/a/", 1); err != nil {
+	if err := s.DeleteWithPathPrefix("/a/", 1, 0, "/"); err != nil {
 		t.Fatalf("DeleteWithPathPrefix returned error: %v", err)
 	}
 
@@ -129,7 +129,7 @@ func TestDeleteWithPathPrefixNoMatch(t *testing.T) {
 
 	// No links exist at all: the storm Prefix query returns ErrNotFound, which
 	// must be treated as a no-op rather than surfaced as an error.
-	if err := s.DeleteWithPathPrefix("/a", 1); err != nil {
+	if err := s.DeleteWithPathPrefix("/a", 1, 0, "/"); err != nil {
 		t.Fatalf("DeleteWithPathPrefix on empty store returned error: %v", err)
 	}
 }

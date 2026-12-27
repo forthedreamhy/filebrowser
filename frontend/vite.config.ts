@@ -67,6 +67,8 @@ export default defineConfig(({ command }) => {
       },
       experimental: {
         renderBuiltUrl(filename, { hostType }) {
+          // The decoder runs in a worker, without the page's window helper.
+          if (filename.endsWith(".wasm")) return { relative: true };
           if (hostType === "js") {
             return { runtime: `window.__prependStaticUrl("${filename}")` };
           } else if (hostType === "html") {

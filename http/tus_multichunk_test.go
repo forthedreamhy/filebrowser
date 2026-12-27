@@ -26,16 +26,19 @@ func newTusTestServer(t *testing.T, st *storage.Storage, cache UploadCache) *htt
 	post := handle(tusPostHandler(cache), "/api/tus", st, server)
 	head := handle(tusHeadHandler(cache), "/api/tus", st, server)
 	patch := handle(tusPatchHandler(cache), "/api/tus", st, server)
+	remove := handle(tusDeleteHandler(cache), "/api/tus", st, server)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/tus/", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodPost:
 			post.ServeHTTP(w, r)
-		case http.MethodHead:
+		case http.MethodHead, http.MethodGet:
 			head.ServeHTTP(w, r)
 		case http.MethodPatch:
 			patch.ServeHTTP(w, r)
+		case http.MethodDelete:
+			remove.ServeHTTP(w, r)
 		default:
 			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
@@ -74,7 +77,7 @@ func newTusTestFixture(t *testing.T) *tusTestFixture {
 	return &tusTestFixture{
 		srv:    srv,
 		client: srv.Client(),
-		token:  signToken(t, perm, key),
+		token:  signToken(t, st, key),
 		scope:  userScope,
 	}
 }
@@ -111,8 +114,12 @@ func (f *tusTestFixture) create(t *testing.T, name string, length int) string {
 // connection was reused from the pool.
 func (f *tusTestFixture) patch(t *testing.T, url string, offset int, chunk []byte) (*http.Response, bool) {
 	t.Helper()
+	return f.patchReader(t, url, offset, bytes.NewReader(chunk))
+}
 
-	req, err := http.NewRequest(http.MethodPatch, url, bytes.NewReader(chunk))
+func (f *tusTestFixture) patchReader(t *testing.T, url string, offset int, body io.Reader) (*http.Response, bool) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPatch, url, body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,5 +300,112 @@ func TestTusOverLengthPatchKeepsConnectionUsable(t *testing.T) {
 	}
 	if !reused {
 		t.Fatal("connection was dropped by the over-length PATCH instead of being reused")
+	}
+}
+
+func TestTusStreamedOverLengthPatchResumes(t *testing.T) {
+	f := newTusTestFixture(t)
+	const name = "streamed.bin"
+	const offset = 512
+	payload := testPayload(1024)
+	url := f.create(t, name, len(payload))
+	res, _ := f.patch(t, url, 0, payload[:offset])
+	res.Body.Close()
+	if res.StatusCode != http.StatusNoContent {
+		t.Fatalf("first PATCH status %d", res.StatusCode)
+	}
+
+	// Hide the body length from the transport to exercise chunked transfer,
+	// where only the streaming bound can detect an overlong PATCH.
+	chunk := bytes.Repeat([]byte{0xff}, 1<<20)
+	res, _ = f.patchReader(t, url, offset, io.LimitReader(bytes.NewReader(chunk), int64(len(chunk))))
+	_, _ = io.Copy(io.Discard, res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("streamed PATCH status %d, want 413", res.StatusCode)
+	}
+	path := filepath.Join(f.scope, name)
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, payload[:offset]) {
+		t.Fatalf("rejected chunk changed original prefix: size=%d err=%v", len(got), err)
+	}
+
+	req, err := http.NewRequest(http.MethodHead, url, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Auth", f.token)
+	var headReused bool
+	trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) { headReused = info.Reused }}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+	res, err = f.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if !headReused {
+		t.Fatal("HEAD did not reuse the connection after a rejected streamed PATCH")
+	}
+	if res.StatusCode != http.StatusOK || res.Header.Get("Upload-Offset") != strconv.Itoa(offset) || res.Header.Get("Upload-Length") != strconv.Itoa(len(payload)) {
+		t.Fatalf("HEAD status %d, offset %s, length %s", res.StatusCode, res.Header.Get("Upload-Offset"), res.Header.Get("Upload-Length"))
+	}
+	res, reused := f.patch(t, url, offset, payload[offset:])
+	res.Body.Close()
+	if !reused || res.StatusCode != http.StatusNoContent || res.Header.Get("Upload-Offset") != strconv.Itoa(len(payload)) {
+		t.Fatalf("resume status %d, reused %t, offset %s", res.StatusCode, reused, res.Header.Get("Upload-Offset"))
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("resumed file mismatch: size=%d err=%v", len(got), err)
+	}
+}
+
+// pausePatch waits until the server is reading a PATCH body, holding any
+// upload locks. The returned function sends the body and waits for release.
+func (f *tusTestFixture) pausePatch(t *testing.T, url string, offset int) func(string) int {
+	t.Helper()
+	reader, writer := io.Pipe()
+	req := httptest.NewRequest(http.MethodPatch, url, reader)
+	req.Header.Set("X-Auth", f.token)
+	req.Header.Set("Content-Type", "application/offset+octet-stream")
+	req.Header.Set("Upload-Offset", strconv.Itoa(offset))
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		writer.Close()
+		<-done
+	})
+	go func() {
+		defer close(done)
+		defer reader.Close()
+		f.srv.Config.Handler.ServeHTTP(rec, req)
+	}()
+	// Wait until the first handler reads its body, before it writes any data.
+	if _, err := writer.Write(nil); err != nil {
+		t.Fatal(err)
+	}
+	return func(body string) int {
+		t.Helper()
+		if _, err := io.WriteString(writer, body); err != nil {
+			t.Fatal(err)
+		}
+		writer.Close()
+		<-done
+		return rec.Code
+	}
+}
+
+func TestTusPatchRejectsConcurrentWriter(t *testing.T) {
+	f := newTusTestFixture(t)
+	url := f.create(t, "concurrent.bin", 8)
+	finish := f.pausePatch(t, url, 0)
+	res, _ := f.patch(t, url, 0, []byte("other"))
+	res.Body.Close()
+	if res.StatusCode != http.StatusConflict {
+		t.Errorf("concurrent PATCH status %d, want 409", res.StatusCode)
+	}
+	if status := finish("original"); status != http.StatusNoContent {
+		t.Fatalf("first PATCH status %d", status)
+	}
+	if got, err := os.ReadFile(filepath.Join(f.scope, "concurrent.bin")); err != nil || string(got) != "original" {
+		t.Fatalf("concurrent PATCH corrupted the file: size=%d err=%v", len(got), err)
 	}
 }

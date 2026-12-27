@@ -225,7 +225,7 @@ export function isEncodableResponse(url: string): boolean {
   }
 
   for (const extension of extensions) {
-    if (url.endsWith(extension)) {
+    if (url.toLowerCase().endsWith(extension)) {
       return true;
     }
   }
@@ -238,24 +238,27 @@ export async function makeRawResource(
   url: string
 ): Promise<Resource> {
   const buffer = await res.arrayBuffer();
+  const path = decodeURIComponent(url);
   return {
     items: [],
     numDirs: 0,
     numFiles: 0,
     sorting: {} as Sorting,
     index: 0,
-    extension: getExtension(url),
+    extension: getExtension(path),
     isDir: false,
     isSymlink: false,
-    path: url,
+    path,
     size: buffer.byteLength,
     modified: new Date().toISOString(),
-    name: url.split("/").pop() || "",
+    name: path.split("/").pop() || "",
     type: "text",
     mode: 0,
     url: `/files${url}`,
     rawContent: buffer,
-    content: decode(buffer, "utf-8"),
+    get content() {
+      return decode(buffer, "utf-8");
+    },
   };
 }
 

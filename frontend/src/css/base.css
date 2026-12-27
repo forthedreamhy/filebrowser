@@ -1,5 +1,5 @@
 body {
-  font-family: "Roboto", sans-serif;
+  font-family: "Roboto", "PingFang SC", "Microsoft YaHei", sans-serif;
   padding-top: 4em;
   background: var(--background);
   color: var(--textSecondary);
@@ -52,12 +52,21 @@ i.spin {
 }
 
 nav {
-  width: 16em;
+  display: flex;
+  flex-direction: column;
+  padding: 1em 0.875em;
+  background: var(--surfacePrimary);
+  border-inline-end: 1px solid var(--borderPrimary);
+  width: var(--sidebar-width);
   position: fixed;
   top: 4em;
   left: 0;
   height: calc(100vh - 4em);
   overflow-y: auto;
+}
+
+nav > * {
+  flex-shrink: 0;
 }
 
 html[dir="rtl"] nav {
@@ -67,10 +76,16 @@ html[dir="rtl"] nav {
 
 nav .action {
   width: 100%;
-  display: block;
-  border-radius: 0;
-  font-size: 1.1em;
-  padding: 0.5em;
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  min-height: 2.875rem;
+  border-radius: 0.6rem;
+  font-size: 0.9375rem;
+  padding: 0.5em 0.875em;
+}
+
+nav .action span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -81,43 +96,105 @@ html[dir="rtl"] nav .action {
 }
 
 nav > div {
+  margin-top: 0.75em;
+  padding-top: 0.75em;
   border-top: 1px solid var(--divider);
 }
 
-nav .action > * {
-  vertical-align: middle;
+nav .action i {
+  font-size: 1.375rem;
+  padding: 0;
+}
+
+nav .account {
+  color: var(--textSecondary);
+  margin-bottom: 0.75rem;
+  font-weight: 500;
+}
+
+nav .team-switch {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0 0.25rem 0.875rem;
+  color: var(--textSecondary);
+  font-size: 0.8125rem;
+}
+
+nav .team-switch select {
+  min-width: 0;
+  width: 100%;
+  padding: 0.6rem;
+  color: var(--accent-text);
+  background: var(--selection);
+  border: 1px solid var(--borderPrimary);
+  border-radius: 0.5rem;
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+}
+
+nav .account i {
+  color: var(--accent-text);
+  background: var(--selection);
+  padding: 0.35rem;
+  margin-inline-start: -0.35rem;
+}
+
+nav .action[aria-current] {
+  background: var(--selection);
+  color: var(--accent-text);
+  font-weight: 500;
 }
 
 main {
   min-height: 1em;
-  margin: 0 1em 1em auto;
-  width: calc(100% - 19em);
+  margin-inline: calc(var(--sidebar-width) + var(--gutter)) var(--gutter);
+  margin-bottom: 1em;
 }
 
 .breadcrumbs {
-  height: 3em;
+  height: 4em;
   background: var(--background);
-  border-bottom: 1px solid var(--divider);
   position: sticky;
   z-index: 1000;
   top: 4em;
+  overflow-x: auto;
+  white-space: nowrap;
 }
 
 .breadcrumbs span,
+.breadcrumbs a,
 .breadcrumbs {
   display: flex;
   align-items: center;
-  color: var(--textPrimary);
 }
 
 .breadcrumbs a {
-  color: inherit;
+  color: var(--textPrimary);
+  gap: 0.5em;
   transition: 0.1s ease-in;
-  border-radius: 0.125em;
+  border-radius: 0.4em;
 }
 
-html[dir="rtl"] .breadcrumbs a {
-  transform: translateX(-16em);
+.breadcrumbs > a:not(:has(+ span)),
+.breadcrumbs > span:last-of-type a {
+  color: var(--textSecondary);
+  font-weight: 500;
+}
+
+.breadcrumbs > a:first-child i {
+  color: var(--accent-text);
+}
+
+.breadcrumbs .chevron i {
+  color: var(--textPrimary);
+  font-size: 1.125em;
+  margin-inline: 0.3em;
+}
+
+.folder-summary {
+  color: var(--textPrimary);
+  margin-inline-start: auto;
+  padding-inline-start: 1em;
 }
 
 .breadcrumbs a:hover {

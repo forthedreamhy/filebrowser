@@ -70,7 +70,7 @@ func TestResourceCopyDoesNotDereferenceEscapingSymlink(t *testing.T) {
 		fs:    afero.NewBasePathFs(afero.NewOsFs(), userScope),
 	}
 
-	signed := signToken(t, perm, key)
+	signed := signToken(t, st, key)
 
 	t.Run("direct raw read is forbidden", func(t *testing.T) {
 		req, _ := http.NewRequest(http.MethodGet, "/srcdir/link.txt", http.NoBody)
@@ -102,11 +102,32 @@ func TestResourceCopyDoesNotDereferenceEscapingSymlink(t *testing.T) {
 	})
 }
 
-func signToken(t *testing.T, perm users.Permissions, key []byte) string {
+func signToken(t *testing.T, st *storage.Storage, key []byte) string {
 	t.Helper()
+	return signUserToken(t, st, 1, key)
+}
+
+func startTestSession(t *testing.T, st *storage.Storage, id uint) (*users.User, storage.Session) {
+	t.Helper()
+	u, err := st.Users.Get("", false, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := st.Sessions.Start(u, time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u, session
+}
+
+func signUserToken(t *testing.T, st *storage.Storage, id uint, key []byte) string {
+	t.Helper()
+	u, session := startTestSession(t, st, id)
 	claims := &authToken{
-		User: userInfo{ID: 1, Username: "u", Perm: perm},
+		SessionID: session.ID,
+		User:      userInfo{ID: u.ID, Username: u.Username, Perm: u.Perm},
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        session.TokenID,
 			IssuedAt:  jwt.NewNumericDate(time.Now().Add(-time.Minute)),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		},
@@ -169,7 +190,7 @@ func TestResourcePostRejectsDanglingSymlinkWriteEscape(t *testing.T) {
 	key := []byte("test-signing-key")
 	perm := users.Permissions{Create: true, Modify: true}
 	st := scopedUserStorage(t, userScope, perm, key)
-	signed := signToken(t, perm, key)
+	signed := signToken(t, st, key)
 
 	req, _ := http.NewRequest(http.MethodPost, "/evil?override=true", strings.NewReader("http-outside"))
 	req.Header.Set("X-Auth", signed)
@@ -211,7 +232,7 @@ func TestResourcePostCleanupDoesNotDeleteThroughSymlink(t *testing.T) {
 	// Create-only: Perm.Delete is deliberately false — the bug must not need it.
 	perm := users.Permissions{Create: true}
 	st := scopedUserStorage(t, userScope, perm, key)
-	signed := signToken(t, perm, key)
+	signed := signToken(t, st, key)
 
 	req, _ := http.NewRequest(http.MethodPost, "/link/victim.txt", strings.NewReader("x"))
 	req.Header.Set("X-Auth", signed)
@@ -243,7 +264,7 @@ func TestResourcePostRunsUploadHooksForDirectories(t *testing.T) {
 	}
 
 	req, _ := http.NewRequest(http.MethodPost, "/created/", http.NoBody)
-	req.Header.Set("X-Auth", signToken(t, perm, key))
+	req.Header.Set("X-Auth", signToken(t, st, key))
 	rec := httptest.NewRecorder()
 	handle(resourcePostHandler(diskcache.NewNoOp()), "", st, &settings.Server{EnableExec: true}).ServeHTTP(rec, req)
 

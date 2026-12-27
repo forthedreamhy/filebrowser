@@ -1,11 +1,11 @@
 <template>
   <div class="word-viewer preview-viewer">
-    <div v-if="loadError" class="preview-load-error">
+    <div v-if="loadError || htmlDocHtml === ''" class="preview-load-error">
       <i class="material-icons">error_outline</i>
-      <span>{{ loadError }}</span>
+      <span>{{ loadError || t("files.previewFailed") }}</span>
     </div>
     <!-- Word/WPS "另存为网页" 导出的 HTML 伪 .doc,按文档排版渲染。 -->
-    <div v-else-if="htmlDocHtml !== ''" class="html-doc-stage">
+    <div v-else-if="htmlDocHtml !== null" class="html-doc-stage">
       <div class="html-doc-page" v-html="htmlDocHtml"></div>
     </div>
     <FileViewer
@@ -40,16 +40,20 @@ import {
 import { getTheme } from "@/utils/theme";
 import { useI18n } from "vue-i18n";
 
-const { locale } = useI18n();
+const { locale, t } = useI18n();
 const { file, loadError, name } = useFileViewerBuffer();
 
 // 以 HTML 形式导出却保留 .doc 扩展名的文件,按净化后的富文本排版展示,
 // 否则交给 OLE 二进制解析器的 FileViewer 正常路径。
 const htmlDocHtml = computed(() => {
   if (file.value === null || !looksLikeHtmlDocument(file.value)) {
+    return null;
+  }
+  try {
+    return sanitizeWordExportedHtml(decodeDocumentText(file.value));
+  } catch {
     return "";
   }
-  return sanitizeWordExportedHtml(decodeDocumentText(file.value));
 });
 
 // The renderer-word package types its handler against HTMLDivElement, which the
@@ -97,20 +101,20 @@ const options = computed<FileViewerOptions>(() => ({
   overflow-wrap: anywhere;
 }
 
-.html-doc-page table {
+.html-doc-page :deep(table) {
   width: auto;
   max-width: 100%;
   border-collapse: collapse;
 }
 
-.html-doc-page td,
-.html-doc-page th {
+.html-doc-page :deep(td),
+.html-doc-page :deep(th) {
   padding: 4px 6px;
   vertical-align: top;
   overflow-wrap: anywhere;
 }
 
-.html-doc-page img {
+.html-doc-page :deep(img) {
   max-width: 100%;
   height: auto;
 }

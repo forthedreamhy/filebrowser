@@ -1,24 +1,26 @@
 <template>
-  <video ref="videoPlayer" class="video-max video-js" controls preload="auto">
-    <source />
-    <track
-      kind="subtitles"
-      v-for="(sub, index) in subtitles"
-      :key="index"
-      :src="sub"
-      :label="subLabel(sub)"
-      :default="index === 0"
-    />
-    <p class="vjs-no-js">
-      Sorry, your browser doesn't support embedded videos, but don't worry, you
-      can <a :href="source">download it</a>
-      and watch it with your favorite video player!
-    </p>
-  </video>
+  <div class="video-max">
+    <div v-if="failed" class="info" role="status">
+      {{ $t("files.noPreview") }}
+    </div>
+    <video
+      v-else
+      ref="videoPlayer"
+      class="video-max video-js"
+      controls
+      preload="auto"
+    >
+      <p class="vjs-no-js">
+        Sorry, your browser doesn't support embedded videos, but don't worry,
+        you can <a :href="source">download it</a>
+        and watch it with your favorite video player!
+      </p>
+    </video>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, nextTick } from "vue";
+import { ref, onMounted, onBeforeUnmount } from "vue";
 import videojs from "video.js";
 import type Player from "video.js/dist/types/player";
 import "videojs-mobile-ui";
@@ -26,8 +28,9 @@ import "videojs-hotkeys";
 import "video.js/dist/video-js.min.css";
 import "videojs-mobile-ui/dist/videojs-mobile-ui.css";
 
-const videoPlayer = ref<HTMLElement | null>(null);
-const player = ref<Player | null>(null);
+const videoPlayer = ref<HTMLVideoElement | null>(null);
+const failed = ref(false);
+let player: Player | undefined;
 
 const props = withDefaults(
   defineProps<{
@@ -40,55 +43,46 @@ const props = withDefaults(
   }
 );
 
-const source = ref(props.source);
-const sourceType = ref("");
-
-nextTick(() => {
-  initVideoPlayer();
-});
-
-onMounted(() => {});
-
 onBeforeUnmount(() => {
-  if (player.value) {
-    player.value.dispose();
-    player.value = null;
-  }
+  player?.dispose();
 });
 
-const initVideoPlayer = async () => {
+onMounted(async () => {
+  const lang = document.documentElement.lang.toLowerCase();
+  let code = languageImports[lang] ? lang : "en";
   try {
-    const lang = document.documentElement.lang;
-    const languagePack = await (
-      languageImports[lang] || languageImports.en
-    )?.();
-    const code = languageImports[lang] ? lang : "en";
+    const languagePack = await languageImports[code]();
     videojs.addLanguage(code, languagePack.default);
-    sourceType.value = "";
-
-    //
-    sourceType.value = getSourceType(source.value);
-
-    const srcOpt = { sources: { src: props.source, type: sourceType.value } };
-    //Supporting localized language display.
-    const langOpt = { language: code };
-    // support for playback at different speeds.
-    const playbackRatesOpt = { playbackRates: [0.5, 1, 1.5, 2, 2.5, 3] };
-    const options = getOptions(
-      props.options,
-      langOpt,
-      srcOpt,
-      playbackRatesOpt
-    );
-    player.value = videojs(videoPlayer.value!, options, () => {});
-
-    // TODO: need to test on mobile
-    // @ts-expect-error no ts definition for mobileUi
-    player.value!.mobileUi();
-  } catch (error) {
-    console.error("Error initializing video player:", error);
+  } catch {
+    // Video.js includes English even when a language chunk is unavailable.
+    code = "en";
   }
-};
+
+  // The preview can close or change files while the language pack is loading.
+  if (!videoPlayer.value) return;
+  try {
+    const options = getOptions(props.options, {
+      language: code,
+      sources: [{ src: props.source, type: getSourceType(props.source) }],
+      // Let Video.js load the tracks once. Native <track> elements would
+      // start another request while the language pack is still loading.
+      tracks: (props.subtitles ?? []).map((src, index) => ({
+        kind: "subtitles",
+        src,
+        label: subLabel(src),
+        default: index === 0,
+      })),
+      playbackRates: [0.5, 1, 1.5, 2, 2.5, 3],
+    });
+    player = videojs(videoPlayer.value, options);
+    // @ts-expect-error no ts definition for mobileUi
+    player.mobileUi();
+  } catch {
+    player?.dispose();
+    player = undefined;
+    failed.value = true;
+  }
+});
 
 const getOptions = (...srcOpt: any[]) => {
   const options = {

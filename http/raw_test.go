@@ -3,6 +3,8 @@ package fbhttp
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/rand"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -25,22 +27,32 @@ import (
 func TestRawArchiveDoesNotManufactureTraversal(t *testing.T) {
 	root := t.TempDir()
 	userScope := filepath.Join(root, "user")
-	if err := os.MkdirAll(filepath.Join(userScope, "ziptest"), 0o755); err != nil {
+	dir := filepath.Join(userScope, "ziptest")
+	if err := os.MkdirAll(filepath.Join(dir, "nested"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	// One legal Linux/macOS filename whose bytes include backslashes. It does not
-	// traverse on the server; it only becomes "../../evil.sh" if the builder
-	// turns "\" into "/".
-	planted := filepath.Join(userScope, "ziptest", "..\\..\\evil.sh")
-	if err := os.WriteFile(planted, []byte("#!/bin/sh\necho PWNED"), 0o644); err != nil {
-		t.Skipf("cannot create backslash-named file: %v", err)
+	// Exercise literal backslashes on all hosts. Windows cannot store them
+	// in a single filename, so use the exact normalized leaf on disk there.
+	const leaf = `..\..\evil.sh`
+	const normalized = ".._.._evil.sh"
+	if got, err := archiveEntryName(leaf); err != nil || got != normalized {
+		t.Fatalf("archiveEntryName = %q, %v; want %q", got, err, normalized)
+	}
+	want := map[string]string{normalized: "sample", "ordinary.txt": "plain", "nested/中文.txt": "nested"}
+	for name, body := range want {
+		if name == normalized && filepath.Separator != '\\' {
+			name = leaf
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	key := []byte("test-signing-key")
+	key := []byte(rand.Text())
 	perm := users.Permissions{Download: true}
 	st := scopedUserStorage(t, userScope, perm, key)
-	signed := signToken(t, perm, key)
+	signed := signToken(t, st, key)
 
 	req, _ := http.NewRequest(http.MethodGet, "/ziptest?algo=zip", http.NoBody)
 	req.Header.Set("X-Auth", signed)
@@ -59,14 +71,41 @@ func TestRawArchiveDoesNotManufactureTraversal(t *testing.T) {
 		t.Fatal("archive has no entries")
 	}
 
+	want["nested/"] = ""
 	for _, f := range zr.File {
 		// The entry must be a normalized, root-relative path: no ".." segments
 		// and no leading "/". Note a name may legitimately contain ".." as part of
 		// a single filename (e.g. ".._.._evil.sh"), which Clean leaves untouched —
 		// so compare against the normalized form rather than searching for "..".
-		if strings.HasPrefix(f.Name, "/") || path.Clean("/"+f.Name) != "/"+f.Name {
+		name := f.Name
+		if f.FileInfo().IsDir() {
+			name = strings.TrimSuffix(name, "/")
+		}
+		if strings.HasPrefix(name, "/") || path.Clean("/"+name) != "/"+name {
 			t.Errorf("VULNERABLE: archive entry escapes root: %q", f.Name)
 		}
+		expected, ok := want[f.Name]
+		if !ok {
+			t.Fatalf("unexpected archive entry %q", f.Name)
+		}
+		delete(want, f.Name)
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		reader, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(reader)
+		if closeErr := reader.Close(); closeErr != nil {
+			t.Fatal(closeErr)
+		}
+		if err != nil || string(body) != expected {
+			t.Fatalf("archive entry %q did not preserve its contents: %v", f.Name, err)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing archive entries: %v", want)
 	}
 }
 

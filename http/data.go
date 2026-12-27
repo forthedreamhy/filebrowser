@@ -6,8 +6,6 @@ import (
 	gopath "path"
 	"strconv"
 
-	"github.com/tomasen/realip"
-
 	"github.com/filebrowser/filebrowser/v2/rules"
 	"github.com/filebrowser/filebrowser/v2/runner"
 	"github.com/filebrowser/filebrowser/v2/settings"
@@ -24,6 +22,14 @@ type data struct {
 	store    *storage.Storage
 	user     *users.User
 	raw      interface{}
+
+	sessionID   string
+	tokenID     string
+	teamID      uint
+	auditTeamID uint
+
+	auditTargetID  uint // assigned when a new account is created
+	uploadComplete bool // final TUS PATCH only
 
 	// checkerPrefix is prepended to every path before evaluating rules. It is
 	// set when the user's filesystem has been rebased onto a subdirectory (as
@@ -92,23 +98,51 @@ func handle(fn handleFunc, prefix string, store *storage.Storage, server *settin
 
 		settings, err := store.Settings.Get()
 		if err != nil {
-			log.Fatalf("ERROR: couldn't get settings: %v\n", err)
+			log.Fatal("ERROR: couldn't get settings")
 			return
 		}
 
-		status, err := fn(w, r, &data{
-			Runner:   &runner.Runner{Enabled: server.EnableExec, Settings: settings},
+		effective := server
+		if settings.TeamIsolation {
+			// Never mutate the shared server configuration from a request.
+			isolated := *server
+			isolated.FollowExternalSymlinks = false
+			isolated.EnableExec = false
+			effective = &isolated
+		}
+		d := &data{
+			Runner:   &runner.Runner{Enabled: effective.EnableExec, Settings: settings},
 			store:    store,
 			settings: settings,
-			server:   server,
-		})
-
-		if status >= 400 || err != nil {
-			clientIP := realip.FromRequest(r)
-			log.Printf("%s: %v %s %v", r.URL.Path, status, clientIP, err)
+			server:   effective,
 		}
 
+		// ServeContent writes its own status (including 206, 304 and 416).
+		// Leave the websocket and streaming handlers' writer untouched.
+		out := w
+		var download *auditResponse
+		switch prefix {
+		case "/api/raw", "/api/public/dl/", "/api/preview", "/api/subtitle":
+			download = &auditResponse{ResponseWriter: w}
+			out = download
+		}
+		status, err := fn(out, r, d)
+		auditStatus := status
+		if download != nil && download.status != 0 {
+			auditStatus = download.status
+		}
+		auditRequest(prefix, r, d, auditStatus, err != nil)
+
+		if status == http.StatusNoContent {
+			w.WriteHeader(status)
+			return
+		}
 		if status != 0 {
+			if status >= 400 && download != nil && download.status == 0 {
+				w.Header().Del("ETag")
+				w.Header().Del("Content-Disposition")
+				w.Header().Set("Cache-Control", "no-store")
+			}
 			txt := http.StatusText(status)
 			if status == http.StatusBadRequest && err != nil {
 				txt += " (" + err.Error() + ")"

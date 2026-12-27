@@ -6,12 +6,18 @@ import (
 
 	"github.com/filebrowser/filebrowser/v2/rules"
 	"github.com/filebrowser/filebrowser/v2/settings"
+	"github.com/filebrowser/filebrowser/v2/users"
 )
+
+func (d *data) allowedTeam(u *users.User) bool {
+	return !d.settings.TeamIsolation || u.Perm.Admin || users.CheckTeamDirectory(d.server.Root, u.Scope) == nil
+}
 
 type settingsData struct {
 	Signup                bool                  `json:"signup"`
 	HideLoginButton       bool                  `json:"hideLoginButton"`
 	CreateUserDir         bool                  `json:"createUserDir"`
+	TeamIsolation         *bool                 `json:"teamIsolation,omitempty"`
 	MinimumPasswordLength uint                  `json:"minimumPasswordLength"`
 	UserHomeBasePath      string                `json:"userHomeBasePath"`
 	Defaults              settings.UserDefaults `json:"defaults"`
@@ -28,6 +34,7 @@ var settingsGetHandler = withAdmin(func(w http.ResponseWriter, r *http.Request, 
 		Signup:                d.settings.Signup,
 		HideLoginButton:       d.settings.HideLoginButton,
 		CreateUserDir:         d.settings.CreateUserDir,
+		TeamIsolation:         &d.settings.TeamIsolation,
 		MinimumPasswordLength: d.settings.MinimumPasswordLength,
 		UserHomeBasePath:      d.settings.UserHomeBasePath,
 		Defaults:              d.settings.Defaults,
@@ -51,6 +58,22 @@ var settingsPutHandler = withAdmin(func(_ http.ResponseWriter, r *http.Request, 
 
 	d.settings.Signup = req.Signup
 	d.settings.CreateUserDir = req.CreateUserDir
+	if req.TeamIsolation != nil {
+		d.settings.TeamIsolation = *req.TeamIsolation
+	}
+	if d.settings.TeamIsolation {
+		accounts, err := d.store.Users.Gets(d.server.Root, false)
+		if err != nil {
+			return errToStatus(err), err
+		}
+		for _, u := range accounts {
+			if !u.Perm.Admin {
+				if err := users.CheckTeamDirectory(d.server.Root, u.Scope); err != nil {
+					return http.StatusBadRequest, err
+				}
+			}
+		}
+	}
 	d.settings.MinimumPasswordLength = req.MinimumPasswordLength
 	d.settings.UserHomeBasePath = req.UserHomeBasePath
 	d.settings.Defaults = req.Defaults

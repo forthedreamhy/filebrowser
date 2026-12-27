@@ -2,13 +2,34 @@
   <div v-show="active" @click="closeHovers" class="overlay"></div>
   <nav :class="{ active }">
     <template v-if="isLoggedIn">
-      <button @click="toAccountSettings" class="action">
+      <button
+        @click="toAccountSettings"
+        class="action account"
+        :aria-current="$route.name === 'ProfileSettings' ? 'page' : undefined"
+      >
         <i class="material-icons">person</i>
         <span>{{ user.username }}</span>
       </button>
+      <label v-if="teams.length || user.teamID" class="team-switch">
+        <span>{{ $t("settings.switchTeam") }}</span>
+        <select
+          :value="user.teamID || 0"
+          :disabled="
+            switching || activeUploads.size > 0 || pendingUploadCount > 0
+          "
+          @change="selectTeam"
+        >
+          <option :value="0">{{ $t("settings.personalSpace") }}</option>
+          <option v-for="team in teams" :key="team.id" :value="team.id">
+            {{ team.name
+            }}{{ team.readOnly ? " · " + $t("settings.readOnly") : "" }}
+          </option>
+        </select>
+      </label>
       <button
         class="action"
         @click="toRoot"
+        :aria-current="isFiles ? 'page' : undefined"
         :aria-label="$t('sidebar.myFiles')"
         :title="$t('sidebar.myFiles')"
       >
@@ -42,6 +63,7 @@
         <button
           class="action"
           @click="toGlobalSettings"
+          :aria-current="$route.name === 'GlobalSettings' ? 'page' : undefined"
           :aria-label="$t('sidebar.settings')"
           :title="$t('sidebar.settings')"
         >
@@ -85,17 +107,17 @@
       </router-link>
     </template>
 
-    <div
-      class="credits"
-      v-if="isFiles && !disableUsedPercentage"
-      style="width: 90%; margin: 2em 2.5em 3em 2.5em"
-    >
-      <progress-bar :val="usage.usedPercentage" size="small"></progress-bar>
-      <br />
-      {{ $t("sidebar.diskUsed", { used: usage.used, total: usage.total }) }}
-    </div>
-
-    <p class="credits">
+    <footer class="credits">
+      <div v-if="isFiles && !disableUsedPercentage" class="storage">
+        <progress-bar
+          :val="usage.usedPercentage"
+          :size="6"
+          :bar-border-radius="3"
+          bg-color="var(--surfaceSecondary)"
+          bar-color="var(--blue)"
+        />
+        {{ $t("sidebar.diskUsed", { used: usage.used, total: usage.total }) }}
+      </div>
       <span>
         <span v-if="disableExternal">File Browser</span>
         <a
@@ -110,7 +132,7 @@
       <span>
         <a @click="help">{{ $t("sidebar.help") }}</a>
       </span>
-    </p>
+    </footer>
   </nav>
 </template>
 
@@ -119,6 +141,8 @@ import { reactive } from "vue";
 import { mapActions, mapState } from "pinia";
 import { useAuthStore } from "@/stores/auth";
 import { useFileStore } from "@/stores/file";
+import { useUploadStore } from "@/stores/upload";
+import { fetchJSON } from "@/api/utils";
 import { useLayoutStore } from "@/stores/layout";
 
 import * as auth from "@/utils/auth";
@@ -140,6 +164,7 @@ const USAGE_DEFAULT = { used: "0 B", total: "0 B", usedPercentage: 0 };
 
 export default {
   name: "sidebar",
+  data: () => ({ teams: [], switching: false }),
   setup() {
     const usage = reactive(USAGE_DEFAULT);
     return { usage, usageAbortController: new AbortController() };
@@ -150,6 +175,7 @@ export default {
   inject: ["$showError"],
   computed: {
     ...mapState(useAuthStore, ["user", "isLoggedIn"]),
+    ...mapState(useUploadStore, ["activeUploads", "pendingUploadCount"]),
     ...mapState(useFileStore, ["isFiles", "reload"]),
     ...mapState(useLayoutStore, ["currentPromptName"]),
     active() {
@@ -164,6 +190,18 @@ export default {
   },
   methods: {
     ...mapActions(useLayoutStore, ["closeHovers", "showHover"]),
+    async selectTeam(event) {
+      const id = Number(event.target.value);
+      event.target.value = String(this.user.teamID || 0);
+      this.switching = true;
+      try {
+        await auth.switchTeam(id);
+      } catch (error) {
+        this.$showError(error);
+      } finally {
+        this.switching = false;
+      }
+    },
     abortOngoingFetchUsage() {
       this.usageAbortController.abort();
     },
@@ -206,6 +244,20 @@ export default {
     logout: auth.logout,
   },
   watch: {
+    "user.teamID": {
+      async handler(id) {
+        this.teams = [];
+        if (id === undefined) return;
+        const current = this.user.id;
+        try {
+          const teams = await fetchJSON("/api/teams/mine");
+          if (this.user?.id === current) this.teams = teams;
+        } catch (error) {
+          this.$showError(error);
+        }
+      },
+      immediate: true,
+    },
     $route: {
       handler(to) {
         if (to.path.includes("/files")) {

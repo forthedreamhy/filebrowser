@@ -51,7 +51,10 @@ const render = async () => {
     if (seq !== renderSeq) {
       return;
     }
-    html.value = DOMPurify.sanitize(parsed);
+    // Markdown shares the app's DOM. Keep document styles and forms out of it.
+    html.value = DOMPurify.sanitize(parsed, {
+      FORBID_TAGS: ["style", "form", "link", "base", "meta"],
+    });
   } catch (e: any) {
     if (seq !== renderSeq) {
       return;
@@ -61,19 +64,29 @@ const render = async () => {
   }
 };
 
-watch(() => fileStore.req?.path, render, { immediate: true });
+watch(() => fileStore.req?.content, render, { immediate: true });
 </script>
 
 <!-- Rendered markdown lives in light DOM, so style it with an unscoped block.
      Shared viewer chrome (layout, error state, scrollbars) comes from
      styles.css. -->
 <style>
+.markdown-viewer.preview-viewer {
+  position: absolute;
+  inset: 4rem 0 0;
+  height: auto;
+  padding: 0;
+  background: var(--surfacePrimary);
+  color: var(--textSecondary);
+  contain: paint;
+}
+
 .markdown-viewer .markdown-body {
-  padding: 1.5em 2em;
+  max-width: 56rem;
+  margin-inline: auto;
+  padding: 1.5em clamp(1em, 5vw, 3em);
   font-size: 16px;
-  line-height: 1.6;
-  color: var(--fg);
-  background: transparent;
+  line-height: 1.75;
   word-wrap: break-word;
 }
 
@@ -87,7 +100,7 @@ watch(() => fileStore.req?.path, render, { immediate: true });
   margin-bottom: 0.5em;
   font-weight: 600;
   line-height: 1.25;
-  color: var(--fg);
+  color: var(--textSecondary);
 }
 
 .markdown-viewer .markdown-body p {
@@ -96,7 +109,7 @@ watch(() => fileStore.req?.path, render, { immediate: true });
 }
 
 .markdown-viewer .markdown-body a {
-  color: var(--action);
+  color: var(--accent-text);
   text-decoration: none;
 }
 

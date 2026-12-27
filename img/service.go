@@ -2,6 +2,7 @@
 package img
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"github.com/disintegration/imaging"
 	"github.com/dsoprea/go-exif/v3"
 	"github.com/marusama/semaphore/v2"
+	_ "golang.org/x/image/webp" // Check dimensions of passthrough WebP previews.
 
 	exifcommon "github.com/dsoprea/go-exif/v3/common"
 )
@@ -22,20 +24,26 @@ var ErrUnsupportedFormat = errors.New("unsupported image format")
 // ErrImageTooLarge means the image is too large to create a thumbnail.
 var ErrImageTooLarge = errors.New("image too large for thumbnail generation")
 
-// Maximum dimensions for thumbnail generation to prevent server crashes
+// Bound both the compressed source and its much larger decoded raster.
 const (
-	MaxImageWidth  = 10000
-	MaxImageHeight = 10000
+	MaxImageBytes       = 50 << 20
+	MaxImageWidth       = 10000
+	MaxImageHeight      = 10000
+	MaxImagePixels      = 36_000_000
+	maxConcurrentPixels = 48_000_000
+	maxHeaderBytes      = 4 << 20
 )
 
 // Service
 type Service struct {
-	sem semaphore.Semaphore
+	sem    semaphore.Semaphore
+	pixels semaphore.Semaphore
 }
 
 func New(workers int) *Service {
 	return &Service{
-		sem: semaphore.New(workers),
+		sem:    semaphore.New(workers),
+		pixels: semaphore.New(maxConcurrentPixels),
 	}
 }
 
@@ -150,10 +158,25 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 	}
 	defer s.sem.Release(1)
 
-	format, wrappedReader, err := s.detectFormat(in)
+	var prefix bytes.Buffer
+	header := io.TeeReader(in, &prefix)
+	if file, ok := in.(io.ReaderAt); ok {
+		// Replay the checked prefix to the decoder while retaining random
+		// access to TIFF directories at the end of the bounded source.
+		header = struct {
+			io.Reader
+			io.ReaderAt
+		}{header, file}
+	}
+	info, name, err := PreviewConfig(header)
 	if err != nil {
 		return err
 	}
+	format, err := ParseFormat(name)
+	if err != nil {
+		return ErrUnsupportedFormat
+	}
+	wrappedReader := io.LimitReader(io.MultiReader(&prefix, in), MaxImageBytes)
 
 	config := resizeConfig{
 		format:     format,
@@ -168,20 +191,36 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 		thm, newWrappedReader, errThm := getEmbeddedThumbnail(wrappedReader)
 		wrappedReader = newWrappedReader
 		if errThm == nil {
-			_, err = out.Write(thm)
-			if err == nil {
-				return nil
+			if _, typ, checkErr := PreviewConfig(bytes.NewReader(thm)); checkErr == nil && typ == "jpeg" {
+				_, err = out.Write(thm)
+				return err
 			}
 		}
 	}
+
+	// Worker count limits CPU concurrency. Large images additionally share a
+	// raster budget, independent of the configured number of workers.
+	pixels := info.Width * info.Height
+	if err := s.pixels.Acquire(ctx, pixels); err != nil {
+		return err
+	}
+	defer s.pixels.Release(pixels)
 
 	img, err := imaging.Decode(wrappedReader, imaging.AutoOrientation(true))
 	if err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	switch config.resizeMode {
 	case ResizeModeFill:
+		// Fill scales before cropping when either side is under 100px.
+		// Crop thin strips first to avoid a huge intermediate panorama.
+		if side := min(info.Width, info.Height); side < 100 && width == height {
+			img = imaging.CropCenter(img, side, side)
+		}
 		img = imaging.Fill(img, width, height, imaging.Center, config.quality.resampleFilter())
 	case ResizeModeFit:
 		fallthrough
@@ -189,30 +228,52 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 		img = imaging.Fit(img, width, height, config.quality.resampleFilter())
 	}
 
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return imaging.Encode(out, img, config.format.toImaging())
 }
 
-func (s *Service) detectFormat(in io.Reader) (Format, io.Reader, error) {
-	buf := &bytes.Buffer{}
-	r := io.TeeReader(in, buf)
+// image.DecodeConfig needs Peek to retain an input's ReadAt method. Charge
+// sequential reads and TIFF's random metadata reads to the same budget.
+type configReader struct {
+	*bufio.Reader
+	file   io.ReaderAt
+	budget *io.LimitedReader
+}
 
-	imgConfig, imgFormat, err := image.DecodeConfig(r)
+func (r configReader) ReadAt(p []byte, offset int64) (int, error) {
+	if int64(len(p)) > r.budget.N {
+		r.budget.N = 0
+		return 0, ErrImageTooLarge
+	}
+	n, err := r.file.ReadAt(p, offset)
+	r.budget.N -= int64(n)
+	return n, err
+}
+
+// PreviewConfig bounds header buffering before decoding or returning an
+// original image through the preview endpoint.
+func PreviewConfig(in io.Reader) (image.Config, string, error) {
+	r := &io.LimitedReader{R: in, N: maxHeaderBytes}
+	var reader io.Reader = r
+	if file, ok := in.(io.ReaderAt); ok {
+		reader = configReader{Reader: bufio.NewReader(r), file: file, budget: r}
+	}
+	info, name, err := image.DecodeConfig(reader)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%s: %w", err.Error(), ErrUnsupportedFormat)
+		if r.N == 0 {
+			return image.Config{}, "", ErrImageTooLarge
+		}
+		return image.Config{}, "", fmt.Errorf("%s: %w", err.Error(), ErrUnsupportedFormat)
 	}
-
-	// Check if image dimensions exceed maximum allowed size
-	if imgConfig.Width > MaxImageWidth || imgConfig.Height > MaxImageHeight {
-		return 0, nil, fmt.Errorf("image dimensions %dx%d exceed maximum %dx%d: %w",
-			imgConfig.Width, imgConfig.Height, MaxImageWidth, MaxImageHeight, ErrImageTooLarge)
+	if info.Width <= 0 || info.Height <= 0 {
+		return image.Config{}, "", ErrUnsupportedFormat
 	}
-
-	format, err := ParseFormat(imgFormat)
-	if err != nil {
-		return 0, nil, ErrUnsupportedFormat
+	if info.Width > MaxImageWidth || info.Height > MaxImageHeight || info.Width*info.Height > MaxImagePixels {
+		return image.Config{}, "", ErrImageTooLarge
 	}
-
-	return format, io.MultiReader(buf, in), nil
+	return info, name, nil
 }
 
 func getEmbeddedThumbnail(in io.Reader) ([]byte, io.Reader, error) {

@@ -3,6 +3,8 @@ package fbhttp
 import (
 	"context"
 	"fmt"
+	"log"
+	"sync"
 	"time"
 
 	"github.com/jellydator/ttlcache/v3"
@@ -18,10 +20,10 @@ type UploadCache interface {
 	// the upload expires before completion, to delete the partial file; it must
 	// route through the uploading user's scoped filesystem so that eviction
 	// cannot follow a symlink out of the user's scope.
-	Register(filePath string, fileSize int64, remove func() error)
+	Register(filePath string, fileSize int64, remove func() error) error
 
 	// Complete removes an upload from the cache
-	Complete(filePath string)
+	Complete(filePath string) error
 
 	// GetLength returns the expected file size for an active upload
 	GetLength(filePath string) (int64, error)
@@ -41,21 +43,21 @@ type memoryUploadEntry struct {
 
 // memoryUploadCache is an upload cache for single replica deployments
 type memoryUploadCache struct {
-	cache *ttlcache.Cache[string, memoryUploadEntry]
+	cache   *ttlcache.Cache[string, memoryUploadEntry]
+	pending sync.Map // upload path -> *sync.Once for its current removal callback
 }
 
 func newMemoryUploadCache() *memoryUploadCache {
 	cache := ttlcache.New[string, memoryUploadEntry]()
 	cache.OnEviction(func(_ context.Context, reason ttlcache.EvictionReason, item *ttlcache.Item[string, memoryUploadEntry]) {
 		if reason == ttlcache.EvictionReasonExpired {
-			fmt.Printf("deleting incomplete upload file: \"%s\"\n", item.Key())
 			// Delete through the scoped removal callback rather than a raw
 			// os.Remove on the cached path, so an ancestor directory swapped for
 			// a symlink during the TTL window cannot redirect the delete outside
 			// the user's scope.
 			if remove := item.Value().remove; remove != nil {
 				if err := remove(); err != nil {
-					fmt.Printf("failed to delete incomplete upload file %q: %v\n", item.Key(), err)
+					log.Printf("failed to delete incomplete upload: %T", err)
 				}
 			}
 		}
@@ -65,12 +67,35 @@ func newMemoryUploadCache() *memoryUploadCache {
 	return &memoryUploadCache{cache: cache}
 }
 
-func (c *memoryUploadCache) Register(filePath string, fileSize int64, remove func() error) {
-	c.cache.Set(filePath, memoryUploadEntry{size: fileSize, remove: remove}, uploadCacheTTL)
+// Eviction is asynchronous. Replacing or finishing an upload must retire
+// any queued callback, even when the new file reuses identical metadata.
+func (c *memoryUploadCache) cancelExpiry(path string) {
+	if previous, ok := c.pending.LoadAndDelete(path); ok {
+		previous.(*sync.Once).Do(func() {})
+	}
 }
 
-func (c *memoryUploadCache) Complete(filePath string) {
+func (c *memoryUploadCache) Register(filePath string, fileSize int64, remove func() error) error {
+	c.cancelExpiry(filePath)
+	expiry := new(sync.Once)
+	c.pending.Store(filePath, expiry)
+	cleanup := func() (err error) {
+		expiry.Do(func() {
+			defer c.pending.CompareAndDelete(filePath, expiry)
+			if remove != nil {
+				err = remove()
+			}
+		})
+		return err
+	}
+	c.cache.Set(filePath, memoryUploadEntry{size: fileSize, remove: cleanup}, uploadCacheTTL)
+	return nil
+}
+
+func (c *memoryUploadCache) Complete(filePath string) error {
+	c.cancelExpiry(filePath)
 	c.cache.Delete(filePath)
+	return nil
 }
 
 func (c *memoryUploadCache) GetLength(filePath string) (int64, error) {
