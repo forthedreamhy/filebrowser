@@ -239,11 +239,15 @@ go build -o filebrowser .
 
 推送 `master` 只运行 CI。发布新版本时，从通过 CI 的提交推送 `release/vX.Y.Z-hy` 分支。请先同步 `version/version.go` 中的 `X.Y.Z-HY`、`compose.ghcr.yaml` 的镜像标签和 README，并准备 `docs/releases/vX.Y.Z-hy.md`。不要预先创建同名 Git 标签。
 
-工作流在 amd64 和 arm64 上分别构建并验证容器，再发布 GHCR 版本镜像、Git 标签和 GitHub Release。部署请使用明确的版本标签，工作流不会更新 `latest`。重试前检查发布分支、已有标签和草稿，避免覆盖已发布版本。
+工作流在 amd64 和 arm64 上分别构建并验证容器，再发布 GHCR 版本镜像、Git 标签和 GitHub Release。重试前检查发布分支、已有标签和草稿，避免覆盖已发布版本。
+
+公开镜像 `ghcr.io/forthedreamhy/filebrowser:latest` 跟随版本号最高的正式 HY Release。只有更高版本通过双架构与 Git 提交校验后才更新。普通分支提交、草稿、预发布和旧版本重跑都不会改变它。需要可重复部署时，请使用明确版本或镜像摘要。
 
 Pushing to `master` runs CI only. To publish, push a commit that passed CI to `release/vX.Y.Z-hy`. First align `X.Y.Z-HY` in `version/version.go`, the image tag in `compose.ghcr.yaml` and the README. Add `docs/releases/vX.Y.Z-hy.md`. Leave Git tag creation to the workflow.
 
-After native amd64 and arm64 container checks pass, the workflow publishes the versioned GHCR image, Git tag and GitHub Release. Pin the image version when deploying. The workflow does not update `latest`. Check the release branch, existing tags and draft releases before retrying.
+After native amd64 and arm64 container checks pass, the workflow publishes the versioned GHCR image, Git tag and GitHub Release. Check the release branch, existing tags and draft releases before retrying.
+
+The public image `ghcr.io/forthedreamhy/filebrowser:latest` tracks the highest stable HY release. It advances only after both architectures match the new release and its Git commit. Ordinary branch updates, drafts, prereleases and reruns of older versions cannot move it back. Pin a version or digest for reproducible deployments.
 
 ## License
 

@@ -1,0 +1,78 @@
+name: Update HY latest
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  release:
+    types: [published]
+  push:
+    branches: [master]
+    paths: ['.github/workflows/latest-hy.yml']
+
+concurrency:
+  group: ghcr-hy-latest
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  promote:
+    if: github.repository == 'forthedreamhy/filebrowser'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      IMAGE: ghcr.io/forthedreamhy/filebrowser
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Promote the highest published HY version by digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-hy$'
+          tags=$(gh api "$repo/releases?per_page=100" --paginate \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+          tag=$(grep -E "$pattern" <<< "$tags" | sort -V | tail -n 1)
+          echo "Highest stable HY release: $tag"
+
+          inspect() {
+            docker buildx imagetools inspect --format '{{json .Manifest}}' "$1"
+          }
+          labels() {
+            docker buildx imagetools inspect --format '{{json .Image}}' "$IMAGE@$1" |
+              jq -er 'if keys == ["linux/amd64","linux/arm64"] then
+                [.[] | .config.Labels | [.["org.opencontainers.image.version"], .["org.opencontainers.image.revision"]]]
+                | unique | select(length == 1) | .[0] | @tsv
+              else error("Expected linux/amd64 and linux/arm64") end'
+          }
+
+          if current=$(inspect "$IMAGE:latest" 2>latest.err); then
+            current_digest=$(jq -er '.digest' <<< "$current")
+            current_labels=$(labels "$current_digest")
+            current_tag=${current_labels%%$'\t'*}
+            [[ "$current_tag" =~ $pattern ]] || { echo "Unknown latest version"; exit 1; }
+            if [[ "$(printf '%s\n' "$current_tag" "$tag" | sort -V | tail -n 1)" == "$current_tag" ]]; then
+              echo "Keeping latest at $current_tag"
+              exit 0
+            fi
+          elif ! grep -Fq "$IMAGE:latest: not found" latest.err; then
+            cat latest.err >&2
+            exit 1
+          fi
+
+          revision=$(gh api "$repo/git/ref/tags/$tag" --jq '.object.sha')
+          digest=$(inspect "$IMAGE:$tag" | jq -er '.digest')
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ && "$revision" =~ ^[a-f0-9]{40}$ ]]
+          if [[ "$tag" == v3.0.0-hy ]]; then
+            test "$digest" = 'sha256:b1d2469d45b0e6ffc0ca6bbd9742b87ab83487ace875eda8c09e266ca87a2241'
+          fi
+          candidate=$(labels "$digest")
+          [[ "$candidate" == "$tag"$'\t'"$revision" ]] || { echo "Release and image differ"; exit 1; }
+
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE@$digest"
+          actual=$(inspect "$IMAGE:latest" | jq -er '.digest')
+          test "$actual" = "$digest"
+          echo "latest -> $tag ($actual)"

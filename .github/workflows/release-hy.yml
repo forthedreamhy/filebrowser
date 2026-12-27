@@ -132,3 +132,10 @@ jobs:
             jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64","arm64"]'
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "File Browser HY $tag" --notes-file notes.md "${assets[@]}" SHA256SUMS
+
+  latest:
+    needs: publish
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/latest-hy.yml
