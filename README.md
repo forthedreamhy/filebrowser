@@ -12,7 +12,7 @@ A self-hosted file manager for teams. Browse files on your server, give each mem
 
 ## 简体中文
 
-以下示例固定使用 **HY v3.0.1-hy**，最新版本见[发布页][latest]。安装请使用[正式版附件][release]或[对应标签的源码][source]。日常开发使用默认分支 `main`，其代码可能领先于正式版。仓库里的 `compose.yaml` 指向上游镜像，部署 HY 请使用 `compose.ghcr.yaml`。
+以下示例固定使用 **HY v3.0.3-hy**，最新版本见[发布页][latest]。安装请使用[正式版附件][release]或[对应标签的源码][source]。日常开发使用默认分支 `main`，其代码可能领先于正式版。仓库里的 `compose.yaml` 指向上游镜像，部署 HY 请使用 `compose.ghcr.yaml`。
 
 ### 能做什么
 
@@ -30,7 +30,7 @@ A self-hosted file manager for teams. Browse files on your server, give each mem
 **1. 下载并校验。** 在新的部署目录中获取该版本的配置，确认输出 `compose.ghcr.yaml: OK`。
 
 ```bash
-release=https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.1-hy
+release=https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.3-hy
 mkdir filebrowser-hy && cd filebrowser-hy &&
   curl -fLO "$release/compose.ghcr.yaml" &&
   curl -fLO "$release/SHA256SUMS" &&
@@ -90,7 +90,7 @@ curl -fsS http://127.0.0.1:8080/health
 
 ## English
 
-These examples pin **HY v3.0.1-hy**. See the [latest release][latest] for newer builds. Use the [release assets][release] or the [tagged source][source]. Development takes place on `main`, which may be ahead of the latest release. Use `compose.ghcr.yaml` for HY. The repository's `compose.yaml` points to the upstream image.
+These examples pin **HY v3.0.3-hy**. See the [latest release][latest] for newer builds. Use the [release assets][release] or the [tagged source][source]. Development takes place on `main`, which may be ahead of the latest release. Use `compose.ghcr.yaml` for HY. The repository's `compose.yaml` points to the upstream image.
 
 ### Features
 
@@ -106,7 +106,7 @@ For a fresh install on Linux, use Docker Engine and Compose v2. For an existing 
 **1. Download and verify.** Start in a new directory. Check for `compose.ghcr.yaml: OK` before continuing.
 
 ```bash
-release=https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.1-hy
+release=https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.3-hy
 mkdir filebrowser-hy && cd filebrowser-hy &&
   curl -fLO "$release/compose.ghcr.yaml" &&
   curl -fLO "$release/SHA256SUMS" &&
@@ -171,21 +171,21 @@ Team isolation is off by default. Enabling it does not move files. All paths bel
 Use this standalone setup as an alternative to Compose. It creates a separate set of named volumes. On first startup, view the initialization messages with `docker logs filebrowser-hy` in a trusted terminal.
 
 ```bash
-docker pull ghcr.io/forthedreamhy/filebrowser:v3.0.1-hy
+docker pull ghcr.io/forthedreamhy/filebrowser:v3.0.3-hy
 docker run -d --name filebrowser-hy --restart unless-stopped \
   -p 127.0.0.1:8080:80 \
   -v fb-files:/srv -v fb-config:/config -v fb-database:/database \
   -e FB_CACHE_DIR=/config/previews \
-  ghcr.io/forthedreamhy/filebrowser:v3.0.1-hy
+  ghcr.io/forthedreamhy/filebrowser:v3.0.3-hy
 ```
 
 ## Downloads
 
 | 系统 / Platform | 下载 / Download |
 | --- | --- |
-| Linux amd64 | [filebrowser-v3.0.1-hy-linux-amd64.tar.gz][linux64] |
-| Linux arm64 | [filebrowser-v3.0.1-hy-linux-arm64.tar.gz][linuxarm] |
-| Windows amd64 | [filebrowser-v3.0.1-hy-windows-amd64.zip][win64] |
+| Linux amd64 | [filebrowser-v3.0.3-hy-linux-amd64.tar.gz][linux64] |
+| Linux arm64 | [filebrowser-v3.0.3-hy-linux-arm64.tar.gz][linuxarm] |
+| Windows amd64 | [filebrowser-v3.0.3-hy-windows-amd64.zip][win64] |
 | Docker Compose | [compose.ghcr.yaml][compose] |
 | SHA-256 | [SHA256SUMS][sums] |
 
@@ -209,7 +209,7 @@ mkdir -p files state
 **Windows · PowerShell 7**
 
 ```powershell
-$archive = 'filebrowser-v3.0.1-hy-windows-amd64.zip'
+$archive = 'filebrowser-v3.0.3-hy-windows-amd64.zip'
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash
 if ("$hash  $archive" -notin (Get-Content -LiteralPath SHA256SUMS)) { throw 'SHA-256 mismatch' }
 Expand-Archive -LiteralPath $archive -DestinationPath ./filebrowser-hy
@@ -227,7 +227,7 @@ Use Go 1.26, Node.js 24 and pnpm 10.33.4. Build the frontend first so Go can emb
 ```bash
 git clone --no-checkout https://github.com/forthedreamhy/filebrowser.git
 cd filebrowser
-git switch --detach refs/tags/v3.0.1-hy
+git switch --detach refs/tags/v3.0.3-hy
 npx --yes pnpm@10.33.4 --dir frontend install --frozen-lockfile
 npx --yes pnpm@10.33.4 --dir frontend run test
 npx --yes pnpm@10.33.4 --dir frontend run build
@@ -273,18 +273,18 @@ File Browser HY is an independently maintained fork of [File Browser][upstream].
 [Apache License 2.0][license] © File Browser Contributors
 
 [latest]: https://github.com/forthedreamhy/filebrowser/releases/latest
-[release]: https://github.com/forthedreamhy/filebrowser/releases/tag/v3.0.1-hy
+[release]: https://github.com/forthedreamhy/filebrowser/releases/tag/v3.0.3-hy
 [image]: https://github.com/forthedreamhy/filebrowser/pkgs/container/filebrowser
-[source]: https://github.com/forthedreamhy/filebrowser/tree/refs/tags/v3.0.1-hy
-[security]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.1-hy/docs/public-access.zh-CN.md
-[cli]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.1-hy/docs/cli/filebrowser.md
+[source]: https://github.com/forthedreamhy/filebrowser/tree/refs/tags/v3.0.3-hy
+[security]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.3-hy/docs/public-access.zh-CN.md
+[cli]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.3-hy/docs/cli/filebrowser.md
 [workflow]: https://github.com/forthedreamhy/filebrowser/blob/main/.github/workflows/release-hy.yml
-[notices]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.1-hy/frontend/public/vendor/archive-NOTICES.txt
-[license]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.1-hy/LICENSE
-[linux64]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.1-hy/filebrowser-v3.0.1-hy-linux-amd64.tar.gz
-[linuxarm]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.1-hy/filebrowser-v3.0.1-hy-linux-arm64.tar.gz
-[win64]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.1-hy/filebrowser-v3.0.1-hy-windows-amd64.zip
-[compose]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.1-hy/compose.ghcr.yaml
-[sums]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.1-hy/SHA256SUMS
+[notices]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.3-hy/frontend/public/vendor/archive-NOTICES.txt
+[license]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.3-hy/LICENSE
+[linux64]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.3-hy/filebrowser-v3.0.3-hy-linux-amd64.tar.gz
+[linuxarm]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.3-hy/filebrowser-v3.0.3-hy-linux-arm64.tar.gz
+[win64]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.3-hy/filebrowser-v3.0.3-hy-windows-amd64.zip
+[compose]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.3-hy/compose.ghcr.yaml
+[sums]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.3-hy/SHA256SUMS
 [upstream]: https://github.com/filebrowser/filebrowser
 [advisories]: https://github.com/filebrowser/filebrowser/security/advisories

@@ -1,6 +1,6 @@
 services:
   filebrowser:
-    image: ghcr.io/forthedreamhy/filebrowser:v3.0.1-hy
+    image: ghcr.io/forthedreamhy/filebrowser:v3.0.3-hy
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:80"
