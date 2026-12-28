@@ -25,10 +25,14 @@ def git(*args):
     return subprocess.check_output(["git", *args], encoding="utf-8", errors="replace")
 
 
-def previous_release(tag, published):
-    def version(name):
-        return tuple(map(int, VERSION.fullmatch(name).groups()))
+def version(name):
+    match = VERSION.fullmatch(name)
+    if not match:
+        raise ValueError(f"Invalid HY version: {name}")
+    return tuple(map(int, match.groups()))
 
+
+def previous_release(tag, published):
     current = version(tag)
     merged = git("tag", "--merged", f"refs/tags/{tag}", "--list", "v*-hy").splitlines()
     candidates = set(merged).intersection(published)
@@ -40,11 +44,14 @@ def changes(previous, tag):
     ref = f"refs/tags/{tag}"
     # For the first HY release, don't import the entire upstream project's history.
     revisions = [f"refs/tags/{previous}..{ref}"] if previous else ["-1", ref]
-    log = git("log", "--no-merges", "--format=%H%x00%s", *revisions, "--")
+    log = git("log", "--no-merges", "--format=%H%x00%ae%x00%s", *revisions, "--")
     for record in log.split("\n"):
         if not record:
             continue
-        sha, subject = record.split("\0", 1)
+        sha, author, subject = record.split("\0", 2)
+        if (author == "41898282+github-actions[bot]@users.noreply.github.com"
+                and re.fullmatch(r"docs\(deploy\): sync examples for " + VERSION.pattern, subject)):
+            continue
         match = re.match(r"^([a-z]+)(?:\([^)]+\))?(!?):\s+(.+)$", subject)
         group = "other"
         if match:

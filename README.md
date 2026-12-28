@@ -239,15 +239,16 @@ go build -o filebrowser .
 
 ## Release workflow
 
-日常推送到 `main` 只运行 CI。正式发布时，先将改动提交并推送到 `main`，再推送一个全新的 `vX.Y.Z-hy` 标签。无需发布分支。下例以未来的 `v3.0.2-hy` 为例，实际发布请使用尚未占用的版本号。
+日常推送到 `main` 只运行 CI。正式发布时，先将改动提交并推送到 `main`，再输入尚未使用的 `vX.Y.Z-hy` 标签。无需发布分支。
 
-Push changes to `main` first. To publish, push a new `vX.Y.Z-hy` tag on a commit in the history of `main`. No release branch is needed. Replace the example version with an unused one.
+Push changes to `main` first. Enter an unused `vX.Y.Z-hy` tag to publish from `main`. No release branch is needed.
 
 ```bash
-git switch main
-git pull --ff-only origin main
-git tag -a v3.0.2-hy -m "File Browser HY v3.0.2-hy"
-git push origin refs/tags/v3.0.2-hy
+git switch main &&
+  git pull --ff-only origin main &&
+  read -rp '新标签 / New tag (vX.Y.Z-hy) > ' tag &&
+  git tag -a -m "File Browser HY $tag" -- "$tag" &&
+  git push origin "refs/tags/$tag"
 ```
 
 - 支持轻量标签和带注释标签。标签决定发布程序的版本号、镜像名、压缩包名和 Compose 附件中的镜像版本。
@@ -255,6 +256,7 @@ git push origin refs/tags/v3.0.2-hy
 - 提交标题用中文或英文即可。Actions 在只读任务中下载并校验翻译模型，在运行器内翻译标题，无需 API 密钥。机器翻译可能误解技术术语。需要校对或补充升级步骤时，可在打标签前提交双语 `docs/releases/<标签>.md`，该文件会完整替代自动说明。
 - CI 和双架构容器验证全部通过后，工作流发布镜像及带校验和的 GitHub Release。已有版本不会被覆盖。失败后先检查同名草稿及镜像，再从 Actions 重试，不要强制移动标签。
 - `ghcr.io/forthedreamhy/filebrowser:latest` 仅随更高的正式 HY 版本更新。普通提交、草稿、预发布和旧版重跑不会令它回退。需要可重复部署时请固定版本号或镜像摘要。
+- 确认 `latest` 与最高正式版一致后，Actions 会把 `main` 的 `compose.ghcr.yaml` 和中英文 README 安装示例、下载链接同步到该版本。同步提交不计入下次更新说明。若同步失败，可在 Actions 中从 `main` 重跑 **Update HY latest**，无需重新打标签。继续开发前请先拉取 `main`。
 
 Both lightweight and annotated tags are supported. The tag sets the binary version, image tag, archive names and Compose image.
 
@@ -263,6 +265,8 @@ Release notes are generated in Chinese and English. The baseline is the highest 
 Write commit titles in either language. A read-only job downloads and verifies the translation model, then translates titles on the runner without an API key. Machine translation can misinterpret technical terms. To supply reviewed notes or upgrade instructions, commit a bilingual `docs/releases/<tag>.md` before tagging. This file replaces the generated notes.
 
 CI and native amd64 and arm64 container checks must pass before the workflow publishes the image and GitHub Release with checksums. Check for an existing draft or image before retrying a failed run. Do not move published tags. The public `latest` image advances only to a higher stable HY release. Pin a version or digest for reproducible deployments.
+
+Once `latest` matches the highest stable HY release, Actions updates `compose.ghcr.yaml` and the bilingual README examples and download links on `main`. The next release notes omit this automated commit. If the sync fails, run **Update HY latest** on `main` again without creating another tag. Pull `main` before continuing development.
 
 ## License
 

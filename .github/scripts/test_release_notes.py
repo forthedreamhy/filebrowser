@@ -58,6 +58,16 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIn("没有新的非合并提交", body)
         self.assertIn("No new non-merge commits", body)
 
+    def test_omit_only_automated_example_updates(self):
+        title = "docs(deploy): sync examples for v3.0.2-hy"
+        notes.git("commit", "-q", "--allow-empty", "-m", title)
+        notes.git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+        notes.git("commit", "-q", "--allow-empty", "-m", title)
+        notes.git("commit", "-q", "--allow-empty", "-m", "docs: Explain backups")
+        notes.git("tag", "v3.0.3-hy")
+        commits = list(notes.changes("v3.0.2-hy", "v3.0.3-hy"))
+        self.assertEqual([c[2] for c in commits], ["Explain backups", "sync examples for v3.0.2-hy"])
+
     def test_unsafe_markup(self):
         text = notes.plain("![img](link) @team <tag>\n## injected")
         for fragment in ("![", "@team", "<tag>", "\n"):

@@ -19,6 +19,8 @@ jobs:
     if: github.repository == 'forthedreamhy/filebrowser'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.promote.outputs.tag }}
     env:
       IMAGE: ghcr.io/forthedreamhy/filebrowser
       GH_TOKEN: ${{ github.token }}
@@ -29,6 +31,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Promote the highest published HY version by digest
+        id: promote
         shell: bash
         run: |
           set -euo pipefail
@@ -55,7 +58,7 @@ jobs:
             current_labels=$(labels "$current_digest")
             current_tag=${current_labels%%$'\t'*}
             [[ "$current_tag" =~ $pattern ]] || { echo "Unknown latest version"; exit 1; }
-            if [[ "$(printf '%s\n' "$current_tag" "$tag" | sort -V | tail -n 1)" == "$current_tag" ]]; then
+            if [[ "$current_tag" != "$tag" && "$(printf '%s\n' "$current_tag" "$tag" | sort -V | tail -n 1)" == "$current_tag" ]]; then
               echo "Keeping latest at $current_tag"
               exit 0
             fi
@@ -74,8 +77,50 @@ jobs:
           candidate=$(labels "$digest")
           [[ "$candidate" == "$tag"$'\t'"$revision" ]] || { echo "Release and image differ"; exit 1; }
 
-          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE@$digest"
+          if [[ "${current_tag:-}" != "$tag" ]]; then
+            echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+            docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE@$digest"
+          fi
           actual=$(inspect "$IMAGE:latest" | jq -er '.digest')
           test "$actual" = "$digest"
           echo "latest -> $tag ($actual)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  sync-examples:
+    needs: promote
+    if: needs.promote.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+      - name: Sync deployment examples on main
+        env:
+          TAG: ${{ needs.promote.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
+            --jq 'select(.draft == false and .prerelease == false) | .assets[] | select(.state == "uploaded") | .name' \
+            > "$RUNNER_TEMP/assets.txt"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            python3 -B .github/scripts/sync_release.py "$TAG" < "$RUNNER_TEMP/assets.txt"
+            test "$(docker compose -f compose.ghcr.yaml config --images)" = "ghcr.io/forthedreamhy/filebrowser:$TAG"
+            if git diff --quiet -- README.md compose.ghcr.yaml; then
+              echo "Examples already match $TAG"
+              exit 0
+            fi
+            git diff --check -- README.md compose.ghcr.yaml
+            base=$(git rev-parse HEAD)
+            git commit -m "docs(deploy): sync examples for $TAG" -- README.md compose.ghcr.yaml
+            if git push origin HEAD:refs/heads/main; then exit 0; fi
+            # Regenerate on a newer main instead of replaying a stale patch.
+            git fetch --no-tags --depth=1 origin main
+            if [[ "$attempt" == 3 || "$(git rev-parse FETCH_HEAD)" == "$base" ]]; then exit 1; fi
+            git switch --detach FETCH_HEAD
+          done

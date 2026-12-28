@@ -64,8 +64,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - name: Test bilingual release notes
-        run: python3 -B -m unittest discover -s .github/scripts -p test_release_notes.py
+      - name: Test HY release scripts
+        run: python3 -B -m unittest discover -s .github/scripts
       - uses: actions/setup-go@v6
         with:
           go-version: "1.26.x"
