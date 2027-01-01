@@ -90,9 +90,13 @@ Team isolation is off by default. Enabling it does not move files. All paths bel
 ## Downloads
 
 <!-- hy-release -->
-首次 Rust 发布前请从源码构建。历史发布包使用 Go。
+**[HY Rust v4.0.0-hy](https://github.com/forthedreamhy/filebrowser/releases/tag/v4.0.0-hy)** · `ghcr.io/forthedreamhy/filebrowser:v4.0.0-hy`
 
-Build from source until the first Rust release. Earlier releases use Go.
+- [compose.ghcr.yaml](https://github.com/forthedreamhy/filebrowser/releases/download/v4.0.0-hy/compose.ghcr.yaml)
+- [SHA256SUMS](https://github.com/forthedreamhy/filebrowser/releases/download/v4.0.0-hy/SHA256SUMS)
+- [filebrowser-v4.0.0-hy-linux-amd64.tar.gz](https://github.com/forthedreamhy/filebrowser/releases/download/v4.0.0-hy/filebrowser-v4.0.0-hy-linux-amd64.tar.gz)
+- [filebrowser-v4.0.0-hy-linux-arm64.tar.gz](https://github.com/forthedreamhy/filebrowser/releases/download/v4.0.0-hy/filebrowser-v4.0.0-hy-linux-arm64.tar.gz)
+- [filebrowser-v4.0.0-hy-windows-amd64.zip](https://github.com/forthedreamhy/filebrowser/releases/download/v4.0.0-hy/filebrowser-v4.0.0-hy-windows-amd64.zip)
 <!-- /hy-release -->
 
 在空目录下载对应平台的压缩包及 `SHA256SUMS`，核对校验和后解压。保留程序旁边的 `frontend/dist/`。Linux 可用 `sha256sum --check --ignore-missing SHA256SUMS`，Windows 可用 `Get-FileHash -Algorithm SHA256`。容器部署请下载同版本的 `compose.ghcr.yaml` 并核对镜像版本，再执行 `docker compose -f compose.ghcr.yaml up -d --wait`。
