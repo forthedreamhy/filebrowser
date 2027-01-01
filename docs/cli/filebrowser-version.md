@@ -1,25 +1,15 @@
-# filebrowser version
+# filebrowser-hy version
 
-Print the version number
+```text
+Usage: filebrowser-hy version [OPTIONS]
 
+Options:
+  -d, --database <DATABASE>
+
+
+  -c, --config <CONFIG>
+
+
+  -h, --help
+          Print help
 ```
-filebrowser version [flags]
-```
-
-## Options
-
-```
-  -h, --help   help for version
-```
-
-## Options inherited from parent commands
-
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
-```
-
-## See Also
-
-* [filebrowser](filebrowser.md)	 - A stylish web-based file browser
-

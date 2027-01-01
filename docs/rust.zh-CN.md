@@ -1,18 +1,19 @@
-# File Browser HY · Rust 0.6.0 迁移与验收
+# File Browser HY · Rust 迁移与验收
 
-Rust 服务和迁移工具共用一个可执行文件，继续使用仓库原有的 Vue 界面。此包面向 Linux x86_64，也可在 WSL2 的 Linux 文件系统中试用。运行时无需安装 Go、Rust 或 Node.js。原 Go 源码、容器和发布流程保留，便于对照与回退。
+`main` 的 Rust 后端和迁移工具共用一个可执行文件，界面沿用 Vue。原 Go 实现保留在 [legacy-go](https://github.com/forthedreamhy/filebrowser/tree/legacy-go)。正式安装包无需安装编译器、Go 或 Node.js。
 
 ## 验证安装包
 
-在空目录中放入压缩包和同名的 `.sha256` 文件，然后执行以下命令。后续示例均从解压后的目录运行。二进制文件和 `frontend/dist/` 需要一起部署。
+从同一个 Rust Release 下载适用架构的压缩包和 `SHA256SUMS` 到空目录。在 Linux 上校验并解压，保留程序旁的 `frontend/dist/`。以下示例从解压目录运行。本地打包文件在 `dist/hy/`。
 
 ```sh
-sha256sum -c filebrowser-hy-rust-linux-x86_64.tar.gz.sha256
-tar -xzf filebrowser-hy-rust-linux-x86_64.tar.gz
-cd filebrowser-hy-rust
+sha256sum -c --ignore-missing SHA256SUMS
+tar -xzf filebrowser-*-linux-*.tar.gz
 ./filebrowser-hy version
 ./filebrowser-hy serve --help
 ```
+
+Windows x64 用户在 PowerShell 中用 `Get-FileHash -Algorithm SHA256` 对照校验和，解压 ZIP 后使用 `.\filebrowser-hy.exe`。Windows 原生版支持单实例服务。旧库转换、Unix Socket、Unix 权限设置和 Redis 多实例上传请使用 Linux 或 WSL。Windows 迁移时在 WSL 中用 Linux 程序完成下方转换，停服后把新状态目录复制到 Windows，启动时用 `-r` 指定本地文件副本，并重新核对路径、大小写与目录权限。Windows 不执行 Unix 目录同步，断电测试结论限于报告中的 Linux 环境。
 
 ## 在副本上迁移 Go 版
 
@@ -123,12 +124,11 @@ WebSocket 不将原始输入作为任意 shell 脚本执行，不支持命令替
 
 ## 从仓库构建和验证
 
-需要 Rust stable、C 编译工具链、Node.js 24、pnpm 10.33.4、Go 1.25+、Python 3.11+、OpenSSL、Redis 服务端和 redis-cli。测试脚本使用临时目录和本地端口，自行启动和停止测试实例。
+构建需要 Rust stable、C 编译工具链、Node.js 24 和 pnpm 10.33.4。集成测试和打包需要 Python 3.11+，运行时测试还需要 OpenSSL、Redis 服务端和 redis-cli。可选的 Go 对照测试另需完整 Git 历史、tar 和 Go 1.25+。浅克隆请先执行 `git fetch --unshallow origin main`。测试脚本使用临时目录和本地端口，自行启动和停止测试实例。
 
 ```sh
 (cd frontend && pnpm install --frozen-lockfile && pnpm run test && pnpm run build)
-go test ./...
-go vet ./...
+cargo build --release --locked
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
@@ -146,4 +146,4 @@ python3 tools/test-recovery.py
 sh tools/package-rust.sh
 ```
 
-`test-rust.py` 构建发布二进制，并核对迁移源文件字节、原密码登录、团队、权限、分享和常用操作。`compare-backends.py`、`compare-compat.py` 和 `compare-workflows.py` 在独立副本上启动原 Go 版和 Rust 版并执行相同的请求。`compare-cli.py` 在临时库中运行管理命令，交叉导入两端导出的配置和账号。`compare-concurrency.py` 检查并发上传、搜索、会话和下载边界。`benchmark.py` 默认在本机执行短时读写压测，前一版本的三轮基线见[对照报告](rust-parity.zh-CN.md#本地压力测试)。长期压力测试、虚拟机内断电与大文件完整参数见[稳定性报告](rust-resilience.zh-CN.md)。`test-runtime.py` 验证认证模式、传输、缓存、外部程序和双实例上传。安装包和 SHA-256 校验文件生成于 `dist/`。
+`test-rust.py` 构建发布二进制，并核对迁移源文件字节、原密码登录、团队、权限、分享和常用操作。`compare-backends.py`、`compare-compat.py` 和 `compare-workflows.py` 在独立副本上启动原 Go 版和 Rust 版并执行相同的请求。`compare-cli.py` 在临时库中运行管理命令，交叉导入两端导出的配置和账号。`compare-concurrency.py` 检查并发上传、搜索、会话和下载边界。`benchmark.py` 默认在本机执行短时读写压测，前一版本的三轮基线见[对照报告](rust-parity.zh-CN.md#本地压力测试)。长期压力测试、虚拟机内断电与大文件完整参数见[稳定性报告](rust-resilience.zh-CN.md)。`test-runtime.py` 验证认证模式、传输、缓存、外部程序和双实例上传。安装包和 SHA-256 校验文件生成于 `dist/hy/`。

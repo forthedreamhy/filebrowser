@@ -45,8 +45,11 @@ impl SharedCache {
         fs::create_dir_all(&directory)?;
         files::sync_parent(&directory)?;
         ensure!(!directory.is_symlink(), "invalid upload directory");
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
+        }
         let cache = Self {
             client,
             directory,
@@ -208,6 +211,18 @@ fn valid_generation(s: &str) -> bool {
     s.len() == 32 && s.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
+#[cfg(windows)]
+fn identity(m: &fs::Metadata) -> (u64, u64, i64, i64) {
+    use std::os::windows::fs::MetadataExt;
+    (
+        m.creation_time(),
+        m.file_size(),
+        m.last_write_time() as i64,
+        0,
+    )
+}
+
+#[cfg(unix)]
 fn identity(m: &fs::Metadata) -> (u64, u64, i64, i64) {
     use std::os::unix::fs::MetadataExt;
     (m.dev(), m.ino(), m.mtime(), m.mtime_nsec())
@@ -231,11 +246,18 @@ impl Upload {
     fn checked_file(&self, shared: bool, held: Option<&Chunk>) -> Result<&Arc<File>> {
         let file = self.file.as_ref().ok_or(MISSING)?;
         if let Some(held) = held {
-            use std::os::unix::fs::MetadataExt;
-            let old = held.file.metadata()?;
-            let current = file.metadata()?;
-            if (old.dev(), old.ino()) != (current.dev(), current.ino()) {
+            #[cfg(windows)]
+            if !Arc::ptr_eq(&held.file, file) {
                 return Err(CONFLICT);
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                let old = held.file.metadata()?;
+                let current = file.metadata()?;
+                if (old.dev(), old.ino()) != (current.dev(), current.ino()) {
+                    return Err(CONFLICT);
+                }
             }
         } else if shared {
             file.try_lock().map_err(|e| match e {
@@ -523,6 +545,7 @@ impl App {
                     let mut record = cache.map(|cache| (cache, up.clone()));
                     self.hook(user, "before_upload", &dest, None)?;
                     if record.is_none() && !overwrite && length > 2 << 20 {
+                        #[cfg(unix)]
                         use std::os::unix::fs::MetadataExt;
                         file.seek(SeekFrom::Start(offset))?;
                         let result = copy_chunk(r, file)
@@ -531,6 +554,9 @@ impl App {
                         if let Err(err) = result {
                             // A directory sync error can follow a successful
                             // link. Never truncate an already published file.
+                            #[cfg(windows)]
+                            file.set_len(offset)?;
+                            #[cfg(unix)]
                             if file.metadata()?.nlink() == 0 {
                                 file.set_len(offset)?;
                             } else {

@@ -147,7 +147,7 @@ const options = computed<FileViewerOptions>(() => ({
   // libarchive.js worker + wasm must be served explicitly: the renderer's
   // default probe of `vendor/libarchive/worker-bundle.js` hits the SPA
   // fallback and returns HTML, so pass URLs under the static route where the
-  // Go server actually serves embedded files.
+  // server exposes the built assets.
   archive: {
     // 缓存键不包含原始文件路径或团队，同名同大小的压缩包可能命中旧内容。
     cache: false,

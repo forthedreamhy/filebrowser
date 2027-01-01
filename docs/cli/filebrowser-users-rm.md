@@ -1,29 +1,19 @@
-# filebrowser users rm
+# filebrowser-hy users rm
 
-Delete a user by username or id
+```text
+Usage: filebrowser-hy users rm [OPTIONS] <USER>
 
-## Synopsis
+Arguments:
+  <USER>
 
-Delete a user by username or id
 
+Options:
+  -d, --database <DATABASE>
+
+
+  -c, --config <CONFIG>
+
+
+  -h, --help
+          Print help
 ```
-filebrowser users rm <id|username> [flags]
-```
-
-## Options
-
-```
-  -h, --help   help for rm
-```
-
-## Options inherited from parent commands
-
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
-```
-
-## See Also
-
-* [filebrowser users](filebrowser-users.md)	 - Users management utility
-

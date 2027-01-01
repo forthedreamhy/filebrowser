@@ -1,0 +1,22 @@
+services:
+  filebrowser:
+    environment:
+      FB_REDIS_CACHE_URL: redis://default:${REDIS_PASSWORD:?Set REDIS_PASSWORD to a random hex string}@redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD to a random hex string}
+    command: ["sh", "-ec", 'exec redis-server --appendonly yes --appendfsync always --requirepass "$$REDIS_PASSWORD"']
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - rust_redis:/data
+volumes:
+  rust_redis:

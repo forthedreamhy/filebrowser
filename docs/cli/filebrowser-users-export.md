@@ -1,30 +1,19 @@
-# filebrowser users export
+# filebrowser-hy users export
 
-Export all users to a file.
+```text
+Usage: filebrowser-hy users export [OPTIONS] <FILE>
 
-## Synopsis
+Arguments:
+  <FILE>
 
-Export all users to a json or yaml file. Please indicate the
-path to the file where you want to write the users.
 
+Options:
+  -d, --database <DATABASE>
+
+
+  -c, --config <CONFIG>
+
+
+  -h, --help
+          Print help
 ```
-filebrowser users export <path> [flags]
-```
-
-## Options
-
-```
-  -h, --help   help for export
-```
-
-## Options inherited from parent commands
-
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
-```
-
-## See Also
-
-* [filebrowser users](filebrowser-users.md)	 - Users management utility
-

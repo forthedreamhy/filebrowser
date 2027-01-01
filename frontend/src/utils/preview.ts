@@ -1,4 +1,4 @@
-// Match the server-side limits in img/service.go.
+// Match the server-side limits in src/media.rs.
 export const imageLimitMB = 50;
 export const imageLimitBytes = imageLimitMB * 1024 * 1024;
 

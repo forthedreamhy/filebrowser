@@ -13,8 +13,8 @@ pub struct Options {
     port: Option<u16>,
     #[arg(long, short = 'l')]
     log: Option<String>,
-    #[arg(long, default_value = "frontend/dist")]
-    frontend: PathBuf,
+    #[arg(long)]
+    frontend: Option<PathBuf>,
     #[arg(long, short = 'b', aliases = ["baseURL","baseurl"])]
     base_url: Option<String>,
     #[arg(long, short = 't')]
@@ -188,7 +188,25 @@ impl Options {
             }
         }
         let opt = |k: &str| value(&cfg, k);
-        let frontend = self.frontend.canonicalize()?;
+        #[cfg(windows)]
+        ensure!(
+            self.socket.is_none()
+                && opt("socket").is_none()
+                && self.redis_cache_url.as_ref().is_none_or(|s| s.is_empty())
+                && opt("redisCacheUrl").is_none_or(|s| s.is_empty()),
+            "Unix sockets and shared Redis uploads require Linux or WSL"
+        );
+        let frontend = self
+            .frontend
+            .unwrap_or_else(|| {
+                std::env::current_exe()
+                    .ok()
+                    .and_then(|p| p.parent().map(|dir| dir.join("frontend/dist")))
+                    .filter(|p| p.is_dir())
+                    .unwrap_or_else(|| PathBuf::from("frontend/dist"))
+            })
+            .canonicalize()
+            .context("build frontend or specify --frontend")?;
         let explicit_root = self.root.or_else(|| opt("root").map(PathBuf::from));
         if implicit && !path.try_exists()? {
             let root = explicit_root
@@ -542,14 +560,19 @@ impl Options {
             },
         ));
         if let Some(socket) = socket {
-            let listener = tokio::net::UnixListener::bind(&socket)?;
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&socket, fs::Permissions::from_mode(socket_perm))?;
-            eprintln!("Listening on {}", socket.display());
-            axum::serve(listener, routes)
-                .with_graceful_shutdown(shutdown())
-                .await?;
-            fs::remove_file(socket)?;
+            #[cfg(not(unix))]
+            anyhow::bail!("Unix sockets unavailable: {}", socket.display());
+            #[cfg(unix)]
+            {
+                let listener = tokio::net::UnixListener::bind(&socket)?;
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&socket, fs::Permissions::from_mode(socket_perm))?;
+                eprintln!("Listening on {}", socket.display());
+                axum::serve(listener, routes)
+                    .with_graceful_shutdown(shutdown())
+                    .await?;
+                fs::remove_file(socket)?;
+            }
         } else {
             let listener = tokio::net::TcpListener::bind(listen).await?;
             let addr = listener.local_addr()?;
@@ -582,6 +605,11 @@ impl Options {
         Ok(())
     }
 }
+#[cfg(not(unix))]
+async fn shutdown() {
+    let _ = tokio::signal::ctrl_c().await;
+}
+#[cfg(unix)]
 async fn shutdown() {
     let mut term =
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("SIGTERM");

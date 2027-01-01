@@ -1,67 +1,48 @@
-"""Pin main's deployment examples to a verified HY release. Read uploaded asset names on stdin."""
-
+"""Pin Compose and the bounded README download section after publishing a Rust release."""
+from pathlib import Path
 import re
 import sys
-from pathlib import Path
 
 from release_notes import REPO, VERSION, version
 
 IMAGE = "ghcr.io/forthedreamhy/filebrowser"
-COMPOSE = re.compile(rf"^    image: {re.escape(IMAGE)}:{VERSION.pattern}$", re.MULTILINE)
-# Only the deployment examples and their named references follow the latest release.
-EXAMPLE = re.compile(
-    rf"\*\*HY {VERSION.pattern}\*\*|"
-    rf"^release={re.escape(REPO)}/releases/download/\S+|"
-    rf"^(?:docker pull | +){re.escape(IMAGE)}:\S+|"
-    r"^git switch --detach refs/tags/\S+|"
-    r"^(?:\| [^|]+ \| \[|\$archive = ')filebrowser-\S+|"
-    r"^\[(?:release|source|security|cli|notices|license|linux64|linuxarm|win64|compose|sums)\]: "
-    rf"{re.escape(REPO)}/\S+",
-    re.MULTILINE,
-)
+PENDING = "${HY_TAG:?Set HY_TAG to a published Rust release}"
+START = "<!-- hy-release -->"
+END = "<!-- /hy-release -->"
+PENDING_TEXT = ("首次 Rust 发布前请从源码构建。历史发布包使用 Go。\n\n"
+                "Build from source until the first Rust release. Earlier releases use Go.")
+
+
+def downloads(tag):
+    files = ["compose.ghcr.yaml", "SHA256SUMS", f"filebrowser-{tag}-linux-amd64.tar.gz",
+             f"filebrowser-{tag}-linux-arm64.tar.gz", f"filebrowser-{tag}-windows-amd64.zip"]
+    body = [f"**[HY Rust {tag}]({REPO}/releases/tag/{tag})** · `{IMAGE}:{tag}`", ""]
+    body.extend(f"- [{file}]({REPO}/releases/download/{tag}/{file})" for file in files)
+    return "\n".join(body), set(files)
 
 
 def sync(tag, assets):
     target = version(tag)
-
-    def replace_version(match):
-        prior = match[0]
-        if version(prior) > target:
-            raise ValueError(f"Refusing to downgrade {prior} to {tag}")
-        return tag
-
-    def update_example(match):
-        # Archive links contain the tag in both the download directory and filename.
-        return VERSION.sub(replace_version, match[0])
-
-    compose = Path("compose.ghcr.yaml")
-    readme = Path("README.md")
+    compose, readme = Path("compose.ghcr.yaml"), Path("README.md")
     original = compose.read_text(encoding="utf-8")
     text = readme.read_text(encoding="utf-8")
-    config, count = COMPOSE.subn(update_example, original)
-    if count != 1:
-        raise ValueError("Expected one pinned HY Compose image")
-    updated = EXAMPLE.sub(update_example, text)
-    download = f"{REPO}/releases/download/{tag}"
-    for marker in (f"**HY {tag}**", f"release={download}", f"{IMAGE}:{tag}"):
-        if updated.count(marker) != 2:
-            raise ValueError(f"Check README deployment examples for {marker}")
-    files = {
-        "compose": "compose.ghcr.yaml",
-        "sums": "SHA256SUMS",
-        "linux64": f"filebrowser-{tag}-linux-amd64.tar.gz",
-        "linuxarm": f"filebrowser-{tag}-linux-arm64.tar.gz",
-        "win64": f"filebrowser-{tag}-windows-amd64.zip",
-    }
-    lines = updated.splitlines()
-    for label, name in files.items():
-        if name not in assets or f"[{label}]: {download}/{name}" not in lines:
-            raise ValueError(f"Missing release asset or README link: {name}")
-
-    if original != config:
-        compose.write_text(config, encoding="utf-8")
-    if text != updated:
-        readme.write_text(updated, encoding="utf-8")
+    pins = re.findall(rf"^    image: {re.escape(IMAGE)}:(.+)$", original, re.MULTILINE)
+    if len(pins) != 1 or text.count(START) != 1 or text.count(END) != 1:
+        raise ValueError("Expected one Compose image and one README release section")
+    prior = pins[0]
+    before, section = text.split(START)
+    current, after = section.split(END)
+    if prior != PENDING and version(prior) > target:
+        raise ValueError(f"Refusing to downgrade {prior} to {tag}")
+    expected = PENDING_TEXT if prior == PENDING else downloads(prior)[0]
+    if current.strip() != expected:
+        raise ValueError("README and Compose versions differ")
+    updated, required = downloads(tag)
+    if missing := required - assets:
+        raise ValueError(f"Missing release assets: {sorted(missing)}")
+    if tag != prior:
+        compose.write_text(original.replace(f"{IMAGE}:{prior}", f"{IMAGE}:{tag}"), encoding="utf-8")
+        readme.write_text(f"{before}{START}\n{updated}\n{END}{after}", encoding="utf-8")
 
 
 if __name__ == "__main__":

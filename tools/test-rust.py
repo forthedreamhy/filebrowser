@@ -6,6 +6,7 @@ from subprocess import PIPE, Popen, run
 from tempfile import TemporaryDirectory
 from io import BytesIO
 from zipfile import ZipFile
+from legacy import legacy_dir
 import hashlib
 import json
 import os
@@ -166,7 +167,7 @@ if __name__ == "__main__":
         (root / "member/note.txt").write_text("memo")
         (root / "team/shared.txt").write_text("shared")
         old, db = base / "filebrowser.db", base / "rust.json"
-        run(["go", "run", "tools/fixture.go", old], check=True)
+        run(["go", "run", "tools/fixture.go", old], cwd=legacy_dir(), check=True)
         before = old.read_bytes()
         migrate = [BINARY, "-d", db, "migrate", old]
         run(migrate, check=True)

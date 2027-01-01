@@ -1,17 +1,16 @@
+name: filebrowser-hy-rust
 services:
   filebrowser:
-    image: ghcr.io/forthedreamhy/filebrowser:v3.0.4-hy
+    image: ghcr.io/forthedreamhy/filebrowser:${HY_TAG:?Set HY_TAG to a published Rust release}
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:80"
-    environment:
-      FB_CACHE_DIR: /config/previews
+      - "127.0.0.1:8080:8080"
     volumes:
-      - files:/srv
-      - config:/config
-      - database:/database
+      - rust_files:/srv
+      - rust_config:/config
+      - rust_database:/database
 
 volumes:
-  files:
-  config:
-  database:
+  rust_files:
+  rust_config:
+  rust_database:

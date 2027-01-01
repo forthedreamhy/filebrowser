@@ -1,4 +1,5 @@
 """Cut power to disposable Linux guests only, then boot from the same private ext4 disk."""
+from legacy import legacy_dir
 import argparse
 import os
 import shutil
@@ -89,7 +90,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         base = Path(folder)
         subprocess.run(["go", "build", "-o", base / "probe", "tools/powercut.go"],
-                       check=True, env={**os.environ, "CGO_ENABLED": "0"})
+                       cwd=legacy_dir(), check=True, env={**os.environ, "CGO_ENABLED": "0"})
         for engine, cmd, root in pair(base):
             tmp = root.parent
             seed = tmp / "seed"

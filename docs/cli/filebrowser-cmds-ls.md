@@ -1,30 +1,15 @@
-# filebrowser cmds ls
+# filebrowser-hy cmds ls
 
-List all commands for each event
+```text
+Usage: filebrowser-hy cmds ls [OPTIONS]
 
-## Synopsis
+Options:
+  -d, --database <DATABASE>
 
-List all commands for each event.
 
+  -c, --config <CONFIG>
+
+
+  -h, --help
+          Print help
 ```
-filebrowser cmds ls [flags]
-```
-
-## Options
-
-```
-  -e, --event string   event name, without 'before' or 'after'
-  -h, --help           help for ls
-```
-
-## Options inherited from parent commands
-
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
-```
-
-## See Also
-
-* [filebrowser cmds](filebrowser-cmds.md)	 - Command runner management utility
-

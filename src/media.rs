@@ -263,7 +263,16 @@ impl Cache {
     }
 }
 pub fn validator(path: &Path, meta: &fs::Metadata, variant: &str) -> String {
-    use std::os::unix::fs::MetadataExt;
+    #[cfg(unix)]
+    let (device, id) = {
+        use std::os::unix::fs::MetadataExt;
+        (meta.dev(), meta.ino())
+    };
+    #[cfg(windows)]
+    let (device, id) = {
+        use std::os::windows::fs::MetadataExt;
+        (0, meta.creation_time())
+    };
     let time = meta
         .modified()
         .unwrap_or(SystemTime::UNIX_EPOCH)
@@ -276,8 +285,8 @@ pub fn validator(path: &Path, meta: &fs::Metadata, variant: &str) -> String {
             "{}:{}:{}:{}:{}:{}",
             variant,
             path.display(),
-            meta.dev(),
-            meta.ino(),
+            device,
+            id,
             time,
             meta.len()
         ))

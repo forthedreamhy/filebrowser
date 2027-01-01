@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sync_release import VERSION, sync
+from sync_release import START, END, IMAGE, PENDING, PENDING_TEXT, downloads, sync
 
 ROOT = Path(__file__).resolve().parents[2]
 TAG = "v3.0.10-hy"
@@ -22,9 +22,32 @@ class SyncReleaseTest(unittest.TestCase):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(tmp.name)
         self.files = (Path("README.md"), Path("compose.ghcr.yaml"))
+        self.seed("v3.0.9-hy")
+
+    def seed(self, tag):
+        section = PENDING_TEXT if tag == PENDING else downloads(tag)[0]
+        readme = (ROOT / self.files[0]).read_text(encoding="utf-8")
+        before, rest = readme.split(START)
+        _, after = rest.split(END)
+        self.files[0].write_text(f"{before}{START}\n{section}\n{END}{after}", encoding="utf-8")
+        compose = (ROOT / self.files[1]).read_text(encoding="utf-8")
+        image = next(line for line in compose.splitlines() if line.startswith("    image: "))
+        self.files[1].write_text(compose.replace(image, f"    image: {IMAGE}:{tag}"), encoding="utf-8")
+
+    def test_first_rust_release(self):
+        self.seed(PENDING)
+        sync(TAG, ASSETS)
+        readme, config = self.contents()
+        self.assertIn(downloads(TAG)[0], readme)
+        self.assertIn(f"{IMAGE}:{TAG}", config)
+        self.assertNotIn(PENDING, config)
+
+    def test_real_checkout(self):
         for path in self.files:
-            source = (ROOT / path).read_text(encoding="utf-8")
-            path.write_text(VERSION.sub("v3.0.9-hy", source), encoding="utf-8")
+            path.write_bytes((ROOT / path).read_bytes())
+        tag = "v99999.0.0-hy"
+        sync(tag, downloads(tag)[1])
+        self.assertIn(downloads(tag)[0], self.contents()[0])
 
     def contents(self):
         return [path.read_text(encoding="utf-8") for path in self.files]
@@ -56,9 +79,9 @@ class SyncReleaseTest(unittest.TestCase):
 
     def test_inconsistent_or_missing_pins(self):
         original = self.contents()
-        for index, old, new in ((0, "**HY v3.0.9-hy**", "**HY v3.1.0-hy**"),
-                                (0, "release=https", "other=https"),
-                                (0, "[compose]: ", "[archive]: "),
+        for index, old, new in ((0, "HY Rust v3.0.9-hy", "**HY v3.1.0-hy**"),
+                                (0, "releases/download", "other=https"),
+                                (0, "[compose.ghcr.yaml]", "[archive]: "),
                                 (1, "image: ghcr.io", "image: example.org")):
             with self.subTest(old=old):
                 path = self.files[index]

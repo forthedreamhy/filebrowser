@@ -1,29 +1,15 @@
-# filebrowser config cat
+# filebrowser-hy config cat
 
-Prints the configuration
+```text
+Usage: filebrowser-hy config cat [OPTIONS]
 
-## Synopsis
+Options:
+  -d, --database <DATABASE>
 
-Prints the configuration.
 
+  -c, --config <CONFIG>
+
+
+  -h, --help
+          Print help
 ```
-filebrowser config cat [flags]
-```
-
-## Options
-
-```
-  -h, --help   help for cat
-```
-
-## Options inherited from parent commands
-
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
-```
-
-## See Also
-
-* [filebrowser config](filebrowser-config.md)	 - Configuration management utility
-

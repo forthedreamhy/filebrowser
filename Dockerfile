@@ -1,46 +1,35 @@
-## Multistage build: First stage fetches dependencies
-FROM alpine:3.23 AS fetcher
+# syntax=docker/dockerfile:1
+ARG SOURCE=compiled
 
-# install and copy ca-certificates, mailcap, and tini-static; download JSON.sh
-RUN apk update && \
-    apk --no-cache add ca-certificates mailcap tini-static && \
-    wget -O /JSON.sh https://raw.githubusercontent.com/dominictarr/JSON.sh/0d5e5c77365f63809bf6e77ef44a1f34b0e05840/JSON.sh
+FROM node:24-bookworm-slim AS web
+WORKDIR /web
+COPY frontend/ ./
+RUN npm install -g pnpm@10.33.4 && pnpm install --frozen-lockfile && pnpm run build
 
-## Second stage: Use lightweight BusyBox image for final runtime environment
-FROM busybox:1.37.0-musl
+FROM rust:1-bookworm AS compiled
+WORKDIR /build
+COPY Cargo.toml Cargo.lock ./
+COPY src/ src/
+RUN cargo build --locked --release && install -Dm755 target/release/filebrowser-hy /out/filebrowser-hy
+COPY --from=web /web/dist /out/frontend/dist
 
-# Define non-root user UID and GID
-ENV UID=1000
-ENV GID=1000
+# The release job supplies the exact binary and Vue files tested on this architecture.
+FROM scratch AS prebuilt
+COPY filebrowser-hy /out/filebrowser-hy
+COPY frontend/dist /out/frontend/dist
 
-# Create user group and user
-RUN addgroup -g $GID user && \
-    adduser -D -u $UID -G user user
-
-# Copy binary, scripts, and configurations into image with proper ownership
-COPY --chown=user:user filebrowser /bin/filebrowser
-COPY --chown=user:user docker/common/ /
-COPY --chown=user:user docker/alpine/ /
-COPY --chown=user:user --from=fetcher /sbin/tini-static /bin/tini
-COPY --from=fetcher /JSON.sh /JSON.sh
-COPY --from=fetcher /etc/ca-certificates.conf /etc/ca-certificates.conf
-COPY --from=fetcher /etc/ca-certificates /etc/ca-certificates
-COPY --from=fetcher /etc/mime.types /etc/mime.types
-COPY --from=fetcher /etc/ssl /etc/ssl
-
-# Create data directories, set ownership, and ensure healthcheck script is executable
-RUN mkdir -p /config /database /srv && \
-    chown -R user:user /config /database /srv \
-    && chmod +x /healthcheck.sh
-
-# Define healthcheck script
-HEALTHCHECK --start-period=2s --interval=5s --timeout=3s CMD /healthcheck.sh
-
-# Set the user, volumes and exposed ports
-USER user
-
-VOLUME /srv /config /database
-
-EXPOSE 80
-
-ENTRYPOINT [ "tini", "--", "/init.sh" ]
+FROM ${SOURCE} AS artifacts
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tini \
+    && rm -rf /var/lib/apt/lists/* && mkdir -p /srv /database /config && chown 1000:1000 /srv /database /config
+WORKDIR /app
+COPY --from=artifacts /out/ ./
+COPY LICENSE ./
+COPY --chmod=755 docker/entrypoint.sh /entrypoint.sh
+ENV FB_DATABASE=/database/hy.json FB_ROOT=/srv FB_ADDRESS=0.0.0.0 FB_PORT=8080 FB_CACHE_DIR=/config/previews
+USER 1000:1000
+VOLUME ["/srv", "/database", "/config"]
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=4s --start-period=10s --retries=3 \
+  CMD curl -fsS "http://127.0.0.1:${FB_PORT}${FB_BASE_URL%/}/health" || exit 1
+ENTRYPOINT ["/usr/bin/tini", "--", "/entrypoint.sh"]

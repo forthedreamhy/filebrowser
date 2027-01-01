@@ -1,4 +1,5 @@
 """Compare the offline CLI on synthetic stores, including cross-language imports."""
+from legacy import legacy_dir
 import json
 import os
 from pathlib import Path
@@ -107,7 +108,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         reference = tmp / "filebrowser"
-        subprocess.run(["go", "build", "-o", reference, "."], check=True)
+        subprocess.run(["go", "build", "-o", reference, "."], cwd=legacy_dir(), check=True)
         expected = exercise(reference, tmp / "go", tmp / "go")
         actual = exercise(RUST, tmp / "rust", tmp / "go")
         # Exercise the opposite direction as well. Only generated, offline data is used.

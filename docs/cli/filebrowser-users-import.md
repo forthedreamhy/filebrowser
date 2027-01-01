@@ -1,34 +1,25 @@
-# filebrowser users import
+# filebrowser-hy users import
 
-Import users from a file
+```text
+Usage: filebrowser-hy users import [OPTIONS] <FILE>
 
-## Synopsis
+Arguments:
+  <FILE>
 
-Import users from a file. The path must be for a json or yaml
-file. You can use this command to import new users to your
-installation. For that, just don't place their ID on the files
-list or set it to 0.
 
+Options:
+  -d, --database <DATABASE>
+
+
+      --overwrite
+
+
+  -c, --config <CONFIG>
+
+
+      --replace
+
+
+  -h, --help
+          Print help
 ```
-filebrowser users import <path> [flags]
-```
-
-## Options
-
-```
-  -h, --help        help for import
-      --overwrite   overwrite users with the same id/username combo
-      --replace     replace the entire user base
-```
-
-## Options inherited from parent commands
-
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
-```
-
-## See Also
-
-* [filebrowser users](filebrowser-users.md)	 - Users management utility
-

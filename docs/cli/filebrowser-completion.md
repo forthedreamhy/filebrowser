@@ -1,31 +1,31 @@
-# filebrowser completion
+# filebrowser-hy completion
 
-Generate the autocompletion script for the specified shell
+```text
+Write a shell completion script to standard output
 
-## Synopsis
+Usage: filebrowser-hy completion [OPTIONS] <COMMAND>
 
-Generate the autocompletion script for filebrowser for the specified shell.
-See each sub-command's help for details on how to use the generated script.
+Commands:
+  bash
+  fish
+  powershell
+  zsh
+  help        Print this message or the help of the given subcommand(s)
+
+Options:
+  -d, --database <DATABASE>
 
 
-## Options
+  -c, --config <CONFIG>
 
-```
-  -h, --help   help for completion
-```
 
-## Options inherited from parent commands
-
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
+  -h, --help
+          Print help
 ```
 
 ## See Also
 
-* [filebrowser](filebrowser.md)	 - A stylish web-based file browser
-* [filebrowser completion bash](filebrowser-completion-bash.md)	 - Generate the autocompletion script for bash
-* [filebrowser completion fish](filebrowser-completion-fish.md)	 - Generate the autocompletion script for fish
-* [filebrowser completion powershell](filebrowser-completion-powershell.md)	 - Generate the autocompletion script for powershell
-* [filebrowser completion zsh](filebrowser-completion-zsh.md)	 - Generate the autocompletion script for zsh
-
+- [filebrowser-hy completion bash](filebrowser-completion-bash.md)
+- [filebrowser-hy completion fish](filebrowser-completion-fish.md)
+- [filebrowser-hy completion powershell](filebrowser-completion-powershell.md)
+- [filebrowser-hy completion zsh](filebrowser-completion-zsh.md)

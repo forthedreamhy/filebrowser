@@ -1,46 +1,40 @@
-## Self-Registration (Signup)
+# Docker deployment
 
-File Browser allows you to enable user self-registration (signup). This can be enabled via **Settings → Global Settings**, or with `filebrowser config set --signup`. Self-registered users inherit the configured **user defaults**, including the scope.
+## Source checkout
 
-> [!WARNING]
->
-> By default, the user scope is the server's root, so a self-registered user could read,
-> modify, and delete every file File Browser serves. To prevent this, either:
->
-> a. Enable `createUserDir` so each user gets their own directory; or
-> b. If users are meant to share files, set the default scope to something other than the root.
-
-## Fail2ban
-
-File Browser does not natively support protection against brute force attacks. Therefore, we suggest using something like [fail2ban](https://github.com/fail2ban/fail2ban), which takes care of that by tracking the logs of your File Browser instance. For more information on how fail2ban works, please refer to their [wiki](https://github.com/fail2ban/fail2ban/wiki).
-
-### Filter Configuration
-
-An example filter configuration targeted at matching File Browser's logs.
-
-```ini
-[INCLUDES]
-before = common.conf
-
-[Definition]
-datepattern = `^%%Y\/%%m\/%%d %%H:%%M:%%S`
-failregex   = `\/api\/login: 403 <HOST> *`
+```sh
+docker compose up -d --build --wait
+docker compose logs filebrowser
+curl -fsS http://127.0.0.1:8080/health
 ```
 
-### Jail Configuration
+The default project is `filebrowser-hy-rust`. The image runs as UID and GID 1000. Protect the first-boot logs containing the generated admin password. Change it at [localhost](http://127.0.0.1:8080). Use `docker compose down` to stop while retaining volumes. Removing volumes destroys their contents.
 
-An example jail configuration. You should fill it with the path of the logs of File Browser, as well as the port where it is running at.
+| Compose volume | Container path | Purpose |
+| --- | --- | --- |
+| rust_files | /srv | Shared user files |
+| rust_database | /database | hy.json, locks and shared upload state |
+| rust_config | /config | Preview cache and optional configuration |
 
-```ini
-[filebrowser]
+The default port mapping listens on loopback. For an authenticated HTTPS gateway, preserve the public path prefix using `FB_BASE_URL`, forward upgrade requests for WebSockets and exclude the API from caching. If you change the internal port, adjust the Compose mapping to match `FB_PORT`. Set `FB_CONFIG=/config/settings.json` explicitly to load a reviewed configuration. Command line and environment overrides take precedence.
 
-enabled = true
-port = [your_port]
-filter = filebrowser
-logpath = [your_log_path]
-maxretry = 10
-bantime = 10m
-findtime = 10m
-banaction = iptables-allports
-banaction_allports = iptables-allports
+## Published images
+
+Download `compose.ghcr.yaml` and `SHA256SUMS` from the desired Rust release. Verify the checksum and image tag. Then run `docker compose -f compose.ghcr.yaml up -d --wait`. Before the first Rust release, the repository example requires an explicit `HY_TAG`. Old Go releases use a different database format.
+
+## Migrating a Go backup
+
+Use the [offline migration procedure](installation.md#upgrading-from-go) or the following Linux container equivalent in a fresh checkout. Place only the stopped database backup in `./backup/filebrowser.db`. Prepare a separate `./staging/files` copy, and an empty `./staging/database` directory writable by UID 1000.
+
+```sh
+docker compose build
+docker compose run --rm --no-deps -v "$PWD/backup:/backup:ro" \
+  -v "$PWD/staging/database:/database" filebrowser migrate /backup/filebrowser.db
+docker compose run --rm --no-deps -v "$PWD/staging/database:/database" filebrowser users ls
 ```
+
+Review the imported configuration. In the Compose file, replace `rust_database:/database` and `rust_files:/srv` with `./staging/database:/database` and `./staging/files:/srv`. Mount whole directories so atomic replacements work. Add `command: ["serve", "--disableExec=true", "--followExternalSymlinks=false"]` to require the migrated database. Check mounts with `docker compose config` before starting. Keep the Go volumes offline and intact for rollback.
+
+## Optional Redis on Linux
+
+Set a private random hexadecimal `REDIS_PASSWORD` in the deployment environment. Start the optional Redis service with `docker compose -f compose.yaml -f compose.redis.yaml up -d --build --wait`. Use the same files and project name for subsequent Compose commands. All instances must share the database directory and file tree through identical paths, with working file locks. Redis stores upload metadata. Back up the database directory, Redis data and user files together with services stopped. See the [recovery notes](rust.zh-CN.md).

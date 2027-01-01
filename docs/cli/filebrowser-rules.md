@@ -1,34 +1,33 @@
-# filebrowser rules
+# filebrowser-hy rules
 
-Rules management utility
+```text
+Usage: filebrowser-hy rules [OPTIONS] <COMMAND>
 
-## Synopsis
+Commands:
+  ls
+  add
+  rm
+  help  Print this message or the help of the given subcommand(s)
 
-On each subcommand you'll have available at least two flags:
-"username" and "id". You must either set only one of them
-or none. If you set one of them, the command will apply to
-an user, otherwise it will be applied to the global set or
-rules.
+Options:
+  -d, --database <DATABASE>
 
-## Options
 
-```
-  -h, --help              help for rules
-  -i, --id uint           id of user to which the rules apply
-  -u, --username string   username of user to which the rules apply
-```
+  -u, --username <USERNAME>
 
-## Options inherited from parent commands
 
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
+  -c, --config <CONFIG>
+
+
+  -i, --id <ID>
+
+
+  -h, --help
+          Print help
 ```
 
 ## See Also
 
-* [filebrowser](filebrowser.md)	 - A stylish web-based file browser
-* [filebrowser rules add](filebrowser-rules-add.md)	 - Add a global rule or user rule
-* [filebrowser rules ls](filebrowser-rules-ls.md)	 - List global rules or user specific rules
-* [filebrowser rules rm](filebrowser-rules-rm.md)	 - Remove a global rule or user rule
-
+- [filebrowser-hy rules ls](filebrowser-rules-ls.md)
+- [filebrowser-hy rules add](filebrowser-rules-add.md)
+- [filebrowser-hy rules rm](filebrowser-rules-rm.md)

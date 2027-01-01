@@ -35,7 +35,7 @@ use store::{Database, User, clean, random, within};
 use tower_http::services::ServeDir;
 
 #[derive(Parser)]
-#[command(version)]
+#[command(version = backend_version())]
 struct Cli {
     #[arg(long, short = 'd', global = true)]
     database: Option<PathBuf>,
@@ -564,7 +564,7 @@ async fn index(State(app): State<Shared>) -> Result<Html<String>> {
         "Theme":b["theme"],"Color":b["color"],"CSS":css,"DisableExternal":b["disableExternal"],
         "DisableUsedPercentage":b["disableUsedPercentage"],"LoginPage":auth!="proxy" && auth!="noauth","LogoutPage":s["logoutPage"].as_str().filter(|v|!v.is_empty()).unwrap_or("/login"),"NoAuth":auth=="noauth",
         "Signup":s["signup"],"HideLoginButton":s["hideLoginButton"],"ReCaptcha":enabled,"ReCaptchaKey":captcha["key"],"EnableExec":app.runtime.exec && s["teamIsolation"]!=true,
-        "EnableThumbs":app.runtime.thumbs,"ResizePreview":app.runtime.resize,"Version":concat!("Rust ",env!("CARGO_PKG_VERSION")),
+        "EnableThumbs":app.runtime.thumbs,"ResizePreview":app.runtime.resize,"Version":format!("Rust {}",backend_version()),
         "TusSettings":{"chunkSize":s["tus"]["chunkSize"].as_u64().unwrap_or(10485760),"retryCount":s["tus"]["retryCount"].as_u64().unwrap_or(5)}});
     let mut html = app.template.clone();
     let base_url = &app.base_url;
@@ -674,4 +674,8 @@ async fn main() -> anyhow::Result<()> {
         Command::Admin(command) => command.run(&path)?,
     }
     Ok(())
+}
+
+fn backend_version() -> &'static str {
+    option_env!("HY_RELEASE_TAG").unwrap_or(env!("CARGO_PKG_VERSION"))
 }

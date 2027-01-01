@@ -1,32 +1,35 @@
-# filebrowser users
+# filebrowser-hy users
 
-Users management utility
+```text
+Usage: filebrowser-hy users [OPTIONS] <COMMAND>
 
-## Synopsis
+Commands:
+  ls
+  find
+  add
+  update
+  rm
+  export
+  import
+  help    Print this message or the help of the given subcommand(s)
 
-Users management utility.
+Options:
+  -d, --database <DATABASE>
 
-## Options
 
-```
-  -h, --help   help for users
-```
+  -c, --config <CONFIG>
 
-## Options inherited from parent commands
 
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
+  -h, --help
+          Print help
 ```
 
 ## See Also
 
-* [filebrowser](filebrowser.md)	 - A stylish web-based file browser
-* [filebrowser users add](filebrowser-users-add.md)	 - Create a new user
-* [filebrowser users export](filebrowser-users-export.md)	 - Export all users to a file.
-* [filebrowser users find](filebrowser-users-find.md)	 - Find a user by username or id
-* [filebrowser users import](filebrowser-users-import.md)	 - Import users from a file
-* [filebrowser users ls](filebrowser-users-ls.md)	 - List all users.
-* [filebrowser users rm](filebrowser-users-rm.md)	 - Delete a user by username or id
-* [filebrowser users update](filebrowser-users-update.md)	 - Updates an existing user
-
+- [filebrowser-hy users ls](filebrowser-users-ls.md)
+- [filebrowser-hy users find](filebrowser-users-find.md)
+- [filebrowser-hy users add](filebrowser-users-add.md)
+- [filebrowser-hy users update](filebrowser-users-update.md)
+- [filebrowser-hy users rm](filebrowser-users-rm.md)
+- [filebrowser-hy users export](filebrowser-users-export.md)
+- [filebrowser-hy users import](filebrowser-users-import.md)

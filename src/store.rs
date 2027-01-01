@@ -1,8 +1,9 @@
 use anyhow::{Context, Result, ensure};
+#[cfg(unix)]
 use bbolt_rs::{Bolt, BucketApi, DbApi, TxApi};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::HashSet, fs::File, path::Path};
+use std::{collections::HashSet, path::Path};
 use tempfile::NamedTempFile;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -126,6 +127,10 @@ pub fn clean(raw: &str) -> Result<String> {
         match part {
             "" | "." => continue,
             ".." => anyhow::bail!("parent component"),
+            #[cfg(windows)]
+            _ if part.contains(':') || part.ends_with(['.', ' ']) => {
+                anyhow::bail!("invalid Windows path")
+            }
             _ => out.push(part),
         }
     }
@@ -213,6 +218,14 @@ impl Database {
         })
     }
 
+    #[cfg(not(unix))]
+    pub fn migrate(_: &Path) -> Result<Self> {
+        anyhow::bail!(
+            "Convert the stopped BoltDB backup on Linux or WSL, then copy the JSON database"
+        )
+    }
+
+    #[cfg(unix)]
     // Storm stores JSON values in top-level buckets named after Go structs.
     pub fn migrate(source: &Path) -> Result<Self> {
         ensure!(source.is_file(), "expected a BoltDB backup");
@@ -551,7 +564,7 @@ impl Database {
             tmp.persist(path)?;
         }
         #[cfg(unix)]
-        File::open(dir)?.sync_all()?;
+        std::fs::File::open(dir)?.sync_all()?;
         Ok(())
     }
 }

@@ -4,17 +4,11 @@
 
 # File Browser HY
 
-**[Rust 后端 0.6.0 · 构建、迁移与回滚](docs/rust.zh-CN.md)**　保留 Vue 界面，可从 Go 版 BoltDB 备份导入账号、团队、权限及分享。详见[功能对照](docs/rust-parity.zh-CN.md)和[持续压测、大文件与断电恢复报告](docs/rust-resilience.zh-CN.md)。下方原版发布包和容器仍使用 Go 后端。
-
-**[简体中文](#简体中文) · [English](#english)**　|　[Latest release][latest] · [Docker / GHCR][image] · [Downloads](#downloads) · [Build from source](#build-from-source)
-
-面向多团队的自托管文件管理器。在浏览器中管理服务器上的文件，为每个成员分配个人目录和多个团队共享目录。
-
-A self-hosted file manager for teams. Browse files on your server, give each member a personal folder, and share directories across teams.
+**Rust 后端 · Vue 前端**　[简体中文](#简体中文) · [English](#english) · [构建 / Build](#build-from-source) · [下载 / Downloads](#downloads) · [Go 分支 / Legacy Go][legacy]
 
 ## 简体中文
 
-以下示例固定使用 **HY v3.0.4-hy**，最新版本见[发布页][latest]。安装请使用[正式版附件][release]或[对应标签的源码][source]。日常开发使用默认分支 `main`，其代码可能领先于正式版。仓库里的 `compose.yaml` 指向上游镜像，部署 HY 请使用 `compose.ghcr.yaml`。
+`main` 使用 Rust 实现服务端和迁移工具。已有 Go 部署请先阅读[迁移与回滚](docs/rust.zh-CN.md)，停服后在备份副本上迁移账号、团队、权限和分享。不要把旧 `filebrowser.db` 直接当作 Rust 状态文件。原 Go 版本保留在 [legacy-go][legacy]。
 
 ### 能做什么
 
@@ -25,42 +19,17 @@ A self-hosted file manager for teams. Browse files on your server, give each mem
 | 预览与缓存 | 图片、CSV、Office、EPUB 和压缩包预览有资源上限。可按需查看 RAR、7z 和加密 ZIP 中的文件。超过限制时，有下载权限的成员仍可下载原文件。 |
 | 账号与审计 | 管理员可强制账号在所有设备下线。按应用日志中的 JSON 字段 `type=audit` 筛选登录、文件、团队和分享事件。 |
 
-### 用 Docker Compose 安装
+### 从当前源码启动
 
-适用于全新安装，需要 Linux、Docker Engine 和 Compose v2。已有实例请先看[升级与回滚](#升级与回滚)。公开镜像支持 Linux amd64 和 arm64，无需登录 GHCR。
+在仓库根目录运行以下命令。Docker Compose 会构建 Rust 和 Vue，使用独立的命名卷，并将端口绑定到本机。Windows 也可以运行 `run.bat`。
 
-**1. 下载并校验。** 在新的部署目录中获取该版本的配置，确认输出 `compose.ghcr.yaml: OK`。
-
-```bash
-release=https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.4-hy
-mkdir filebrowser-hy && cd filebrowser-hy &&
-  curl -fLO "$release/compose.ghcr.yaml" &&
-  curl -fLO "$release/SHA256SUMS" &&
-  sha256sum --check --ignore-missing SHA256SUMS
-```
-
-**2. 确认数据位置。** 新安装默认使用下列命名卷。固定部署目录与 Compose 项目名，避免重启时意外创建空卷。
-
-| 命名卷 | 容器路径 | 用途 |
-| --- | --- | --- |
-| `files` | `/srv` | 用户文件。使用已有目录时，启动前将 `files:/srv` 改为实际挂载，例如 `/data/team-files:/srv`，核对 UID/GID `1000:1000` 的读写权限。 |
-| `config` | `/config` | 配置文件 `settings.json`。预览缓存位于 `previews/`，可重新生成。 |
-| `database` | `/database` | 账号、权限、会话和分享信息保存在 `filebrowser.db`。停服后备份。 |
-
-**3. 启动并验证。** 以下命令均在部署目录中执行。
-
-```bash
-docker compose -f compose.ghcr.yaml pull
-docker compose -f compose.ghcr.yaml up -d --wait
-docker compose -f compose.ghcr.yaml ps
+```sh
+docker compose up -d --build --wait
+docker compose logs filebrowser
 curl -fsS http://127.0.0.1:8080/health
 ```
 
-健康接口应返回 `{"status":"OK"}`。在部署主机打开 [http://127.0.0.1:8080](http://127.0.0.1:8080/)。服务器在远端时可先通过 SSH 本地端口转发访问。
-
-**4. 首次登录。** 新数据库初始化时会为 `admin` 生成随机密码。只在受信任的终端执行 `docker compose -f compose.ghcr.yaml logs filebrowser` 查看首次启动日志。登录后点击侧栏用户名，进入 **个人设置 → 更改密码**，保存并重新登录。请勿转发原始日志。已有数据库沿用原账号。
-
-其他方式可选 [Docker 单容器](#docker-run)、[Linux 或 Windows 程序包](#downloads)和[源码构建](#build-from-source)。
+首次启动在日志中查看随机管理员密码，打开 [本机页面](http://127.0.0.1:8080) 用 `admin` 登录并修改密码。保护日志和状态目录。默认卷 `rust_files` 存放文件，`rust_database` 存放 `hy.json` 和配套文件，`rust_config` 存放预览缓存。容器以 UID/GID 1000 运行。使用已有目录前请核对挂载和权限，参见[部署说明](docs/deployment.md)。
 
 ### 日常使用
 
@@ -80,19 +49,13 @@ curl -fsS http://127.0.0.1:8080/health
 ### 公网访问与运维
 
 - 默认仅监听本机回环地址。公网使用时通过 VPN 或带身份验证的 HTTPS 网关访问，启用多因素认证和登录限流。限制源站直连，覆盖页面、API、分享和下载，不要缓存 `/api/`。详见[公网部署检查清单][security]。
-- Compose 将 `FB_CACHE_DIR` 设为 `/config/previews`。默认每实例上限为 1024 MiB，保留 720 小时，启动时及之后每小时清理。可用 `FB_CACHE_MAX_SIZE_MB` 和 `FB_CACHE_MAX_AGE` 调整。原文件不计入缓存。
-- 当前主线按容器内存限额、图片尺寸和色深调节图片缩放并发。`FB_IMAGE_PROCESSORS` 仍是上限（默认 4）。若未配置 `GOMEMLIMIT`，服务会在缩放时将 Go 进程的软内存目标设为检测到的容器限额的 2/3。详见[预览资源限制](docs/public-access.zh-CN.md#预览资源与磁盘缓存)。
-- 多实例断点续传需要同一份文件、有效的跨节点文件锁和共享的 Redis 上传长度缓存。上线前在目标存储验证并发写入。用过旧版 Redis 示例固定凭据的部署应轮换凭据。
 
-### 升级与回滚
-
-1. 暂停写入，记录镜像摘要、端口、项目名和实际挂载。用原部署方式停服，同步备份数据库、配置和用户文件。不要执行 `docker compose down -v`，它会删除命名卷。
-2. 校验新版附件，保留原挂载和自定义配置，再执行上面的拉取、启动和健康检查命令。验证原账号、文件、权限与预览后恢复写入。从上游迁入时需重新登录。若意外出现数据库初始化提示，立即停服检查挂载。
-3. 回滚时先保留升级后新增的数据，再恢复旧镜像、部署文件和同一时间点的备份。重新开放访问前复核恢复出来的会话和分享。
+- 停服后一起备份状态目录、配置和文件目录。升级和回滚前确认备份可恢复。跨实例续传需要 Linux 上的共享状态目录、文件根目录和 Redis。
+- [功能对照](docs/rust-parity.zh-CN.md) · [并发、大文件与断电恢复报告](docs/rust-resilience.zh-CN.md) · [命令行参考](docs/cli/filebrowser.md)
 
 ## English
 
-These examples pin **HY v3.0.4-hy**. See the [latest release][latest] for newer builds. Use the [release assets][release] or the [tagged source][source]. Development takes place on `main`, which may be ahead of the latest release. Use `compose.ghcr.yaml` for HY. The repository's `compose.yaml` points to the upstream image.
+File Browser HY provides a Rust backend and Vue interface for personal and team file management. The original Go implementation lives on [legacy-go][legacy]. Before upgrading, stop the old instance and [convert a backup](docs/installation.md#upgrading-from-go) into a new JSON database. Keep the old state and file snapshots together for rollback.
 
 ### Features
 
@@ -101,42 +64,9 @@ These examples pin **HY v3.0.4-hy**. See the [latest release][latest] for newer 
 - Preview images, CSV, Office files, EPUB and archives within resource limits. Open entries in RAR, 7z and encrypted ZIP archives on demand. Users with download permission can still download the original file when a preview exceeds a limit.
 - Sign a user out on all devices. Filter application logs by the JSON field `type=audit` to review sign-ins, file operations, membership changes and shares.
 
-### Install with Docker Compose
+### Run from the checkout
 
-For a fresh install on Linux, use Docker Engine and Compose v2. For an existing installation, read [Upgrade and rollback](#upgrade-and-rollback) first. The public image supports Linux amd64 and arm64. You can pull it without signing in.
-
-**1. Download and verify.** Start in a new directory. Check for `compose.ghcr.yaml: OK` before continuing.
-
-```bash
-release=https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.4-hy
-mkdir filebrowser-hy && cd filebrowser-hy &&
-  curl -fLO "$release/compose.ghcr.yaml" &&
-  curl -fLO "$release/SHA256SUMS" &&
-  sha256sum --check --ignore-missing SHA256SUMS
-```
-
-**2. Check the volumes.** Keep the same deployment directory and Compose project name so subsequent starts reuse the same data.
-
-| Volume | Container path | Contents |
-| --- | --- | --- |
-| `files` | `/srv` | User files. For an existing directory, replace `files:/srv` with a bind mount such as `/data/team-files:/srv` before starting. Check access for UID/GID `1000:1000`. |
-| `config` | `/config` | Back up `settings.json`. The preview cache under `previews/` can be regenerated. |
-| `database` | `/database` | Accounts, permissions, sessions and shares in `filebrowser.db`. Stop the service before backing it up. |
-
-**3. Start and verify.** Run these commands in the deployment directory.
-
-```bash
-docker compose -f compose.ghcr.yaml pull
-docker compose -f compose.ghcr.yaml up -d --wait
-docker compose -f compose.ghcr.yaml ps
-curl -fsS http://127.0.0.1:8080/health
-```
-
-The health check should return `{"status":"OK"}`. Open [http://127.0.0.1:8080](http://127.0.0.1:8080/) on the host. For a remote server, use SSH local port forwarding for setup.
-
-**4. Sign in.** A new database generates a random password for `admin`. Run `docker compose -f compose.ghcr.yaml logs filebrowser` in a trusted terminal to see the first startup messages. Click your username in the sidebar, open **Profile Settings → Change Password**, save and sign in again. Keep startup logs private. Existing databases retain their accounts.
-
-Other options include [Docker without Compose](#docker-run), [Linux and Windows binaries](#downloads) and [building from source](#build-from-source).
+Run `docker compose up -d --build --wait` at the repository root. Check `docker compose logs filebrowser` privately for the initial admin password, sign in at [localhost](http://127.0.0.1:8080) and change it. See [deployment](docs/deployment.md) for storage, reverse proxies and optional Redis.
 
 ### Everyday use
 
@@ -156,88 +86,34 @@ Team isolation is off by default. Enabling it does not move files. All paths bel
 ### Network and storage
 
 - Keep the loopback binding. For remote access, use a VPN or an authenticated HTTPS gateway with MFA and login rate limits. Protect the UI, APIs, shares and downloads. Block direct access to the origin and disable caching for `/api/`. See the [deployment checklist in Chinese][security].
-- Compose sets `FB_CACHE_DIR=/config/previews`. The default per-instance preview cache is 1024 MiB with a maximum age of 720 hours. Cleanup runs at startup and hourly. Adjust `FB_CACHE_MAX_SIZE_MB` and `FB_CACHE_MAX_AGE` as needed. Original files do not count toward the cache limit.
-- On `main`, image resizing adapts to the container memory limit, image dimensions and bit depth. `FB_IMAGE_PROCESSORS` remains the upper bound (default 4). Unless you set `GOMEMLIMIT`, resizing also adjusts the Go process's soft memory target to two thirds of the detected container limit.
-- Resumable uploads across instances require the same files, working cross-host locks and a shared Redis upload-length cache. Test concurrent writes on the target storage. Rotate credentials if your deployment used the old Redis example values.
-
-### Upgrade and rollback
-
-1. Pause writes. Record the image digest, ports, project name and mounts. Stop the service and back up the database, configuration and files together. Avoid `docker compose down -v` because it removes named volumes.
-2. Verify the new assets and preserve the original mounts and custom settings. Pull, start and check health as above. Confirm accounts, files, permissions and previews before reopening writes. Users migrating from upstream must sign in again. If setup unexpectedly creates a new database, stop and check the mounts.
-3. To roll back, save any new data first. Restore the previous image, deployment files and matching backup. Review restored sessions and shares before reopening access.
-
-## Docker run
-
-不使用 Compose 时，可用下面的命令独立启动。它使用另一组命名卷，与 Compose 二选一。首次启动在受信任的终端执行 `docker logs filebrowser-hy` 查看初始化信息。
-
-Use this standalone setup as an alternative to Compose. It creates a separate set of named volumes. On first startup, view the initialization messages with `docker logs filebrowser-hy` in a trusted terminal.
-
-```bash
-docker pull ghcr.io/forthedreamhy/filebrowser:v3.0.4-hy
-docker run -d --name filebrowser-hy --restart unless-stopped \
-  -p 127.0.0.1:8080:80 \
-  -v fb-files:/srv -v fb-config:/config -v fb-database:/database \
-  -e FB_CACHE_DIR=/config/previews \
-  ghcr.io/forthedreamhy/filebrowser:v3.0.4-hy
-```
 
 ## Downloads
 
-| 系统 / Platform | 下载 / Download |
-| --- | --- |
-| Linux amd64 | [filebrowser-v3.0.4-hy-linux-amd64.tar.gz][linux64] |
-| Linux arm64 | [filebrowser-v3.0.4-hy-linux-arm64.tar.gz][linuxarm] |
-| Windows amd64 | [filebrowser-v3.0.4-hy-windows-amd64.zip][win64] |
-| Docker Compose | [compose.ghcr.yaml][compose] |
-| SHA-256 | [SHA256SUMS][sums] |
+<!-- hy-release -->
+首次 Rust 发布前请从源码构建。历史发布包使用 Go。
 
-下载对应压缩包和校验文件。校验通过后解压，在解压目录用普通用户运行。首次启动在终端查看管理员初始信息。二进制默认关闭磁盘预览缓存。
+Build from source until the first Rust release. Earlier releases use Go.
+<!-- /hy-release -->
 
-Download the archive and checksum file. Verify the archive, extract it and run the program as an unprivileged user from the extracted directory. The first startup prints the initial admin details in the terminal. Disk preview caching is off by default for standalone binaries.
+在空目录下载对应平台的压缩包及 `SHA256SUMS`，核对校验和后解压。保留程序旁边的 `frontend/dist/`。Linux 可用 `sha256sum --check --ignore-missing SHA256SUMS`，Windows 可用 `Get-FileHash -Algorithm SHA256`。容器部署请下载同版本的 `compose.ghcr.yaml` 并核对镜像版本，再执行 `docker compose -f compose.ghcr.yaml up -d --wait`。
 
-**Linux**
-
-```bash
-sha256sum --check --ignore-missing SHA256SUMS
-```
-
-解压所选架构的包后运行。Run after extracting the archive for your architecture.
-
-```bash
-mkdir -p files state
-./filebrowser --address 127.0.0.1 --port 8080 --root ./files --database ./state/filebrowser.db
-```
-
-**Windows · PowerShell 7**
-
-```powershell
-$archive = 'filebrowser-v3.0.4-hy-windows-amd64.zip'
-$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash
-if ("$hash  $archive" -notin (Get-Content -LiteralPath SHA256SUMS)) { throw 'SHA-256 mismatch' }
-Expand-Archive -LiteralPath $archive -DestinationPath ./filebrowser-hy
-Set-Location ./filebrowser-hy
-New-Item -ItemType Directory -Path files,state -Force | Out-Null
-./filebrowser.exe --address 127.0.0.1 --port 8080 --root ./files --database ./state/filebrowser.db
-```
+Verify the selected archive against `SHA256SUMS` before extracting. Keep `frontend/dist/` next to the executable. Linux builds support amd64 and arm64. Windows x64 supports standalone serving. Use Linux or WSL for BoltDB conversion, Unix sockets and shared Redis uploads. For GHCR, use the Compose attachment from the same Rust release.
 
 ## Build from source
 
-使用 Go 1.26、Node.js 24 和 pnpm 10.33.4。先构建前端，Go 再嵌入静态资源。以下命令检出正式版标签，日常开发请使用 `main`。pnpm 11 会忽略此版本的归档预览补丁。
+需要稳定版 Rust、原生编译工具链、Node.js 24 和 pnpm 10.33.4。Windows 可使用 `build.bat`。常规构建无需 Go。以下命令适用于全新安装。
 
-Use Go 1.26, Node.js 24 and pnpm 10.33.4. Build the frontend first so Go can embed its assets. These commands check out the release tag. For development, use `main`. pnpm 11 ignores the archive preview patch in this release.
+Use stable Rust, a native C toolchain, Node.js 24 and the pnpm version in `frontend/package.json`. For a fresh installation run the following commands from the checkout. The first launch prints the generated admin password.
 
-```bash
-git clone --no-checkout https://github.com/forthedreamhy/filebrowser.git
-cd filebrowser
-git switch --detach refs/tags/v3.0.4-hy
-npx --yes pnpm@10.33.4 --dir frontend install --frozen-lockfile
-npx --yes pnpm@10.33.4 --dir frontend run test
-npx --yes pnpm@10.33.4 --dir frontend run build
-go test ./...
-go build -o filebrowser .
+```sh
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend run build
+cargo build --release --locked
+mkdir -p state data
+./target/release/filebrowser-hy -d state/hy.json -r data -a 127.0.0.1 -p 8080
 ```
 
-[命令行参数 / CLI reference][cli] · [发布流程 / Release workflow][workflow] · [预览组件声明 / Archive decoder notices][notices]
+[Development and testing](CONTRIBUTING.md) · [CLI](docs/cli/filebrowser.md) · [Installation](docs/installation.md)
 
 ## Release workflow
 
@@ -258,7 +134,7 @@ git switch main &&
 - 提交标题用中文或英文即可。Actions 在只读任务中下载并校验翻译模型，在运行器内翻译标题，无需 API 密钥。机器翻译可能误解技术术语。需要校对或补充升级步骤时，可在打标签前提交双语 `docs/releases/<标签>.md`，该文件会完整替代自动说明。
 - CI 和双架构容器验证全部通过后，工作流发布镜像及带校验和的 GitHub Release。已有版本不会被覆盖。失败后先检查同名草稿及镜像，再从 Actions 重试，不要强制移动标签。
 - `ghcr.io/forthedreamhy/filebrowser:latest` 仅随更高的正式 HY 版本更新。普通提交、草稿、预发布和旧版重跑不会令它回退。需要可重复部署时请固定版本号或镜像摘要。
-- 确认 `latest` 与最高正式版一致后，Actions 会把 `main` 的 `compose.ghcr.yaml` 和中英文 README 安装示例、下载链接同步到该版本。同步提交不计入下次更新说明。若同步失败，可在 Actions 中从 `main` 重跑 **Update HY latest**，无需重新打标签。继续开发前请先拉取 `main`。
+- 确认 `latest` 与最高正式版一致后，Actions 会把 `main` 的 `compose.ghcr.yaml` 和README 下载链接同步到该版本。同步提交不计入下次更新说明。若同步失败，可在 Actions 中从 `main` 重跑 **Update HY latest**，无需重新打标签。继续开发前请先拉取 `main`。
 
 Both lightweight and annotated tags are supported. The tag sets the binary version, image tag, archive names and Compose image.
 
@@ -268,7 +144,7 @@ Write commit titles in either language. A read-only job downloads and verifies t
 
 CI and native amd64 and arm64 container checks must pass before the workflow publishes the image and GitHub Release with checksums. Check for an existing draft or image before retrying a failed run. Do not move published tags. The public `latest` image advances only to a higher stable HY release. Pin a version or digest for reproducible deployments.
 
-Once `latest` matches the highest stable HY release, Actions updates `compose.ghcr.yaml` and the bilingual README examples and download links on `main`. The next release notes omit this automated commit. If the sync fails, run **Update HY latest** on `main` again without creating another tag. Pull `main` before continuing development.
+Once `latest` matches the highest stable HY release, Actions updates `compose.ghcr.yaml` and the README download links on `main`. The next release notes omit this automated commit. If the sync fails, run **Update HY latest** on `main` again without creating another tag. Pull `main` before continuing development.
 
 ## License
 
@@ -278,19 +154,8 @@ File Browser HY is an independently maintained fork of [File Browser][upstream].
 
 [Apache License 2.0][license] © File Browser Contributors
 
-[latest]: https://github.com/forthedreamhy/filebrowser/releases/latest
-[release]: https://github.com/forthedreamhy/filebrowser/releases/tag/v3.0.4-hy
-[image]: https://github.com/forthedreamhy/filebrowser/pkgs/container/filebrowser
-[source]: https://github.com/forthedreamhy/filebrowser/tree/refs/tags/v3.0.4-hy
-[security]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.4-hy/docs/public-access.zh-CN.md
-[cli]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.4-hy/docs/cli/filebrowser.md
-[workflow]: https://github.com/forthedreamhy/filebrowser/blob/main/.github/workflows/release-hy.yml
-[notices]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.4-hy/frontend/public/vendor/archive-NOTICES.txt
-[license]: https://github.com/forthedreamhy/filebrowser/blob/refs/tags/v3.0.4-hy/LICENSE
-[linux64]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.4-hy/filebrowser-v3.0.4-hy-linux-amd64.tar.gz
-[linuxarm]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.4-hy/filebrowser-v3.0.4-hy-linux-arm64.tar.gz
-[win64]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.4-hy/filebrowser-v3.0.4-hy-windows-amd64.zip
-[compose]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.4-hy/compose.ghcr.yaml
-[sums]: https://github.com/forthedreamhy/filebrowser/releases/download/v3.0.4-hy/SHA256SUMS
+[legacy]: https://github.com/forthedreamhy/filebrowser/tree/legacy-go
+[security]: docs/public-access.zh-CN.md
+[license]: LICENSE
 [upstream]: https://github.com/filebrowser/filebrowser
 [advisories]: https://github.com/filebrowser/filebrowser/security/advisories

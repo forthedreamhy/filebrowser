@@ -2,154 +2,125 @@ name: Continuous Integration
 
 on:
   push:
-    branches:
-      - "main"
-    tags:
-      - "v*"
-      - "!v*-hy"
+    branches: [main]
   pull_request:
   workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  lint-frontend:
-    name: Lint Frontend
-    runs-on: ubuntu-latest
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          package_json_file: "frontend/package.json"
-      - uses: actions/setup-node@v6
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
-          node-version: "24.x"
-          cache: "pnpm"
-          cache-dependency-path: "frontend/pnpm-lock.yaml"
-      - working-directory: frontend
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.x'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install stable Rust and verify Vue
         run: |
-          pnpm install --frozen-lockfile
-          pnpm run lint
-
-  test-frontend:
-    name: Test Frontend
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: "frontend/package.json"
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "24.x"
-          cache: "pnpm"
-          cache-dependency-path: "frontend/pnpm-lock.yaml"
-      - working-directory: frontend
+          rustup update stable --no-self-update
+          rustup default stable
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir frontend run lint
+          pnpm --dir frontend run test
+          pnpm --dir frontend run build
+      - name: Test Rust and verify the unpacked archive
         run: |
-          pnpm install --frozen-lockfile
-          pnpm run test
-
-  lint-backend:
-    name: Lint Backend
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version: "1.26.x"
-      - uses: golangci/golangci-lint-action@v9
-        with:
-          version: "latest"
-
-  test:
-    name: Test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - name: Test HY release scripts
-        run: python3 -B -m unittest discover -s .github/scripts
-      - uses: actions/setup-go@v6
-        with:
-          go-version: "1.26.x"
-      - run: go test --race ./...
-
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.26'
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: "frontend/package.json"
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "24.x"
-          cache: "pnpm"
-          cache-dependency-path: "frontend/pnpm-lock.yaml"
-      - name: Install Task
-        uses: go-task/setup-task@v2
-      - run: task build
-      - name: Test Rust backend and migration against Go fixtures
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            export HY_RELEASE_TAG="$GITHUB_REF_NAME"
+          fi
+          cargo test --locked
+          cargo build --release --locked
+          tag=$(target/release/filebrowser-hy version | tr -d '\r' | awk '{print $NF}')
+          python -B tools/package.py "$tag"
+      - name: Verify Linux runtime, CLI documentation and deployment scripts
+        if: runner.os == 'Linux'
         run: |
+          rustup component add rustfmt clippy
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
-          python3 tools/test-rust.py
-          python3 tools/compare-backends.py
-          python3 tools/compare-compat.py
-          python3 tools/compare-workflows.py
-          python3 tools/compare-cli.py
-          python3 tools/compare-concurrency.py
-          python3 tools/benchmark.py
-          python3 tools/test-large.py
-          python3 tools/soak.py --clients 16 --seconds 5
+          target/release/filebrowser-hy docs --out "$RUNNER_TEMP/cli"
+          diff -ru docs/cli "$RUNNER_TEMP/cli"
+          python3 -B -m unittest discover -s .github/scripts
           sudo apt-get update
           sudo apt-get install -y redis-server
-          python3 tools/test-runtime.py
-          python3 tools/test-recovery.py
+          python3 -B tools/test-runtime.py
+          docker compose config -q
+          REDIS_PASSWORD=fixture docker compose -f compose.yaml -f compose.redis.yaml config -q
+          bash .github/scripts/test-image.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/')
+        with:
+          name: hy-windows
+          path: dist/hy/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
 
-  release:
-    name: Release
-    needs: ["lint-frontend", "lint-backend", "test", "build"]
-    if: github.repository == 'filebrowser/filebrowser' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build from the checkout and test a fresh volume
+        run: |
+          docker compose build
+          docker compose run --rm --no-deps filebrowser version | grep -F 'File Browser HY Rust'
+          docker compose up -d --wait --wait-timeout 60
+          curl -fsS http://127.0.0.1:8080/health | jq -e '.status == "OK"'
+          curl -fsS http://127.0.0.1:8080/ | grep 'id="app"' >/dev/null
+      - if: always()
+        run: docker compose down -v
+
+  compatibility:
+    # Explicitly requested comparisons only. Production builds do not need Go or Git history.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v6
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
-          go-version: '1.26'
-      - uses: pnpm/action-setup@v6
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          package_json_file: "frontend/package.json"
-      - uses: actions/setup-node@v6
+          node-version: '24.x'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          node-version: "24.x"
-          cache: "pnpm"
-          cache-dependency-path: "frontend/pnpm-lock.yaml"
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-      - name: Install Task
-        uses: go-task/setup-task@v2
-      - run: task build:frontend
-      - name: Login to Docker Hub
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v7
-        with:
-          version: latest
-          args: release --clean
-        env:
-          GITHUB_TOKEN: ${{ secrets.GH_PAT }}
-
-
-
+          go-version: '1.26.x'
+          cache: false
+      - run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          sudo apt-get update
+          sudo apt-get install -y redis-server
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir frontend run build
+          cargo build --release --locked
+          for suite in test-rust compare-backends compare-compat compare-workflows compare-cli compare-concurrency test-recovery test-large; do
+            python3 -B "tools/$suite.py"
+          done

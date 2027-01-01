@@ -1,4 +1,5 @@
 """Compare HTTP responses AND observable side effects on two independent sample trees."""
+from legacy import legacy_dir
 import gzip
 import json
 import shutil
@@ -267,8 +268,8 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         old, new, go = tmp / "old.db", tmp / "new.json", tmp / "reference"
-        subprocess.run(["go", "build", "-o", go, "."], check=True)
-        subprocess.run(["go", "run", "tools/fixture.go", old, "workflow"], check=True)
+        subprocess.run(["go", "build", "-o", go, "."], cwd=legacy_dir(), check=True)
+        subprocess.run(["go", "run", "tools/fixture.go", old, "workflow"], cwd=legacy_dir(), check=True)
         subprocess.run([RUST, "-d", new, "migrate", old], check=True)
         expected = workflow([go, "-d", old], tmp / "go" / "files")
         actual = workflow([RUST, "-d", new, "serve", "--frontend", ROOT / "frontend/dist"], tmp / "rust" / "files")

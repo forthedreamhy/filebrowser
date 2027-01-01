@@ -41,6 +41,10 @@ jobs:
             --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
           tag=$(grep -E "$pattern" <<< "$tags" | sort -V | tail -n 1)
           echo "Highest stable HY release: $tag"
+          if ! git cat-file -e "refs/tags/$tag:Cargo.toml" || git cat-file -e "refs/tags/$tag:go.mod" 2>/dev/null; then
+            echo "Waiting for a Rust release"
+            exit 0
+          fi
 
           inspect() {
             docker buildx imagetools inspect --format '{{json .Manifest}}' "$1"
@@ -71,9 +75,6 @@ jobs:
           git merge-base --is-ancestor "$revision" HEAD
           digest=$(inspect "$IMAGE:$tag" | jq -er '.digest')
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ && "$revision" =~ ^[a-f0-9]{40}$ ]]
-          if [[ "$tag" == v3.0.0-hy ]]; then
-            test "$digest" = 'sha256:b1d2469d45b0e6ffc0ca6bbd9742b87ab83487ace875eda8c09e266ca87a2241'
-          fi
           candidate=$(labels "$digest")
           [[ "$candidate" == "$tag"$'\t'"$revision" ]] || { echo "Release and image differ"; exit 1; }
 

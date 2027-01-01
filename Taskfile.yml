@@ -1,55 +1,31 @@
 version: '3'
 
 tasks:
+  default:
+    cmds: [task: build]
+  build:
+    cmds:
+      - task: build:frontend
+      - task: build:backend
   build:frontend:
-    desc: Build frontend assets
     dir: frontend
     cmds:
       - pnpm install --frozen-lockfile
       - pnpm run build
-
   build:backend:
-    desc: Build backend binary
     cmds:
-      - go build -ldflags='-s -w -X "github.com/filebrowser/filebrowser/v2/version.CommitSHA={{.GIT_COMMIT}}"' -o filebrowser .
-    vars:
-      GIT_COMMIT:
-        sh: git log -n 1 --format=%h
-
-  build:
-    desc: Build both frontend and backend
+      - cargo build --release --locked
+  test:
     cmds:
-      - task: build:frontend
-      - task: build:backend
-
-  release:make:
-    internal: true
-    prompt: Do you wish to proceed?
-    cmds:
-      - pnpm dlx commit-and-tag-version -s
-
-  release:dry-run:
-    internal: true
-    cmds:
-      - pnpm dlx commit-and-tag-version --dry-run --skip
-
-  release:
-    desc: Create a new release
-    cmds:
-      - task: docs:cli:generate
-      - git add docs/cli
-      - |
-        if [[ `git status docs/cli --porcelain` ]]; then
-          git commit -m 'chore(docs): update CLI documentation'
-        fi
-      - task: release:dry-run
-      - task: release:make
-
+      - cargo fmt --check
+      - cargo clippy --locked --all-targets -- -D warnings
+      - cargo test --locked
+      - pnpm --dir frontend install --frozen-lockfile
+      - pnpm --dir frontend run lint
+      - pnpm --dir frontend run test
   docs:cli:generate:
     cmds:
-      - rm -rf docs/cli
-      - mkdir -p docs/cli
-      - go run . docs
-    generates:
-      - docs/cli
-
+      - cargo run --locked -- docs --out docs/cli
+  docker:
+    cmds:
+      - docker compose build

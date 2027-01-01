@@ -1,4 +1,5 @@
 """Loopback HTTP servers for disposable Go/Rust fixtures only."""
+from legacy import legacy_dir
 import json
 import os
 import socket
@@ -71,8 +72,8 @@ def isolated():
 def pair(tmp, rust=RUST):
     """Build Go once, migrate a copy before either server can change the fixture."""
     old, new, go = tmp / "old.db", tmp / "state.json", tmp / "reference"
-    subprocess.run(["go", "build", "-o", go, "."], check=True)
-    subprocess.run(["go", "run", "tools/fixture.go", old], check=True)
+    subprocess.run(["go", "build", "-o", go, "."], cwd=legacy_dir(), check=True)
+    subprocess.run(["go", "run", "tools/fixture.go", old], cwd=legacy_dir(), check=True)
     subprocess.run([rust, "-d", new, "migrate", old], check=True)
     for name, cmd in [("go", [go, "-d", old]),
                       ("rust", [rust, "-d", new, "serve", "--frontend", ROOT / "frontend/dist"])]:

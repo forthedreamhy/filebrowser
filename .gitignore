@@ -1,10 +1,7 @@
 *.db
 *.bak
 _old
-rice-box.go
 .idea/
-/filebrowser
-/filebrowser.exe
 /dist
 .venv
 

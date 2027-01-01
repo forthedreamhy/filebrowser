@@ -1,31 +1,21 @@
-# filebrowser rules ls
+# filebrowser-hy rules ls
 
-List global rules or user specific rules
+```text
+Usage: filebrowser-hy rules ls [OPTIONS]
 
-## Synopsis
+Options:
+  -d, --database <DATABASE>
 
-List global rules or user specific rules.
 
+  -u, --username <USERNAME>
+
+
+  -c, --config <CONFIG>
+
+
+  -i, --id <ID>
+
+
+  -h, --help
+          Print help
 ```
-filebrowser rules ls [flags]
-```
-
-## Options
-
-```
-  -h, --help   help for ls
-```
-
-## Options inherited from parent commands
-
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
-  -i, --id uint           id of user to which the rules apply
-  -u, --username string   username of user to which the rules apply
-```
-
-## See Also
-
-* [filebrowser rules](filebrowser-rules.md)	 - Rules management utility
-

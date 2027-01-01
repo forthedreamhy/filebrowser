@@ -64,8 +64,19 @@ impl Completion {
 fn docs(out: &Path) -> Result<()> {
     fn page(cmd: &clap::Command, out: &Path, name: &str) -> Result<()> {
         let mut doc = tempfile::NamedTempFile::new_in(out)?;
-        let usage = cmd.clone().render_long_help();
-        writeln!(doc, "# {name}\n\n```text\n{usage}\n```")?;
+        let usage = cmd
+            .clone()
+            .render_long_help()
+            .to_string()
+            .lines()
+            .map(str::trim_end)
+            .collect::<Vec<_>>()
+            .join("\n");
+        writeln!(
+            doc,
+            "# {}\n\n```text\n{usage}\n```",
+            name.replacen("filebrowser", "filebrowser-hy", 1)
+        )?;
         let children = cmd
             .get_subcommands()
             .filter(|sub| !sub.is_hide_set() && sub.get_name() != "help");
@@ -74,7 +85,12 @@ fn docs(out: &Path) -> Result<()> {
                 writeln!(doc, "\n## See Also\n")?;
             }
             let full = format!("{name} {}", child.get_name());
-            writeln!(doc, "- [{full}]({}.md)", full.replace(' ', "-"))?;
+            writeln!(
+                doc,
+                "- [{}]({}.md)",
+                full.replacen("filebrowser", "filebrowser-hy", 1),
+                full.replace(' ', "-")
+            )?;
             page(child, out, &full)?;
         }
         let path = out.join(format!("{}.md", name.replace(' ', "-")));
@@ -83,7 +99,9 @@ fn docs(out: &Path) -> Result<()> {
         Ok(())
     }
     fs::create_dir_all(out)?;
-    let mut command = Cli::command().name("filebrowser").bin_name("filebrowser");
+    let mut command = Cli::command()
+        .name("filebrowser-hy")
+        .bin_name("filebrowser-hy");
     command.build();
     page(&command, out, "filebrowser")
 }
@@ -508,7 +526,7 @@ impl Admin {
                 return Ok(());
             }
             Self::Version => {
-                println!("File Browser HY Rust {}", env!("CARGO_PKG_VERSION"));
+                println!("File Browser HY Rust {}", crate::backend_version());
                 return Ok(());
             }
             Self::Hash { password } => {

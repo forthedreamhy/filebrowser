@@ -1,115 +1,39 @@
-# Building File Browser
+# Building File Browser HY
 
-File Browser HY is maintained on the `main` branch of `forthedreamhy/filebrowser`. Use this branch for development and as the base for pull requests.
+Use `main` for development and pull requests. The Rust service lives in [src](src), and the Vue app in [frontend](frontend). The [legacy-go branch](https://github.com/forthedreamhy/filebrowser/tree/legacy-go) preserves the last Go-only tree.
 
-## Project Structure
+## Build and run
 
-The backend side of the application is written in [Go](https://golang.org/), while the frontend (located on a subdirectory of the same name) is written in [Vue.js](https://vuejs.org/). Due to the tight coupling required by some features, basic knowledge of both Go and Vue.js is recommended.
+Install stable Rust with rustfmt and Clippy, a native C toolchain, Node.js 24 and the pnpm version declared in `frontend/package.json`. On Windows use the MSVC Rust toolchain and Visual Studio C++ build tools. Run `task build`, `build.bat` or the following commands.
 
-* Learn Go: [https://github.com/golang/go/wiki/Learn](https://github.com/golang/go/wiki/Learn)
-* Learn Vue.js: [https://vuejs.org/guide/introduction.html](https://vuejs.org/guide/introduction.html)
-
-We encourage you to use git to manage your fork. To clone the main repository, just run:
-
-```bash
-git clone https://github.com/forthedreamhy/filebrowser.git
+```sh
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend run build
+cargo build --locked --release
+mkdir -p data state
+target/release/filebrowser-hy -d state/hy.json -r data -a 127.0.0.1 -p 8080
 ```
 
-We use [Taskfile](https://taskfile.dev/) to manage the different processes (building, releasing, etc) automatically.
+The initial password is printed once. Keep user files, application state and frontend resources in separate directories. Rebuild the UI after changes. The server prefers `frontend/dist` beside the executable and otherwise looks in the working directory. Use `--frontend` to select a specific build.
 
-## Build
+## Validate
 
-You can fully build the project in order to produce a binary by running:
-
-```bash
-task build
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+pnpm --dir frontend run lint
+pnpm --dir frontend run test
+python3 -B -m unittest discover -s .github/scripts
+python3 -B tools/test-runtime.py
 ```
 
-## Development
+The runtime suite uses the Linux release binary, Vue build, Python 3.11+, OpenSSL, Node.js, redis-server and redis-cli. Regenerate CLI pages with `cargo run --locked -- docs --out docs/cli`. Keep the existing filenames so saved links continue working.
 
-For development, there are a few things to have in mind.
+## Optional compatibility tests
 
-### Frontend
+Use a full clone on Linux for the [Go comparison suites](docs/rust.zh-CN.md#从仓库构建和验证). For a shallow checkout, fetch history with `git fetch --unshallow origin main`. Install Go 1.25+ and tar. [tools/legacy.py](tools/legacy.py) exports the reference sources from `83300a21` and test fixtures from `65d07970` into a disposable directory. Tests use the current UI for both servers. Run these suites locally or dispatch **Continuous Integration** manually. Ordinary builds, releases and deployments require no Go toolchain.
 
-We use [Node.js](https://nodejs.org/en/) on the frontend to manage the build process. Prepare the frontend environment:
+## Packaging and release
 
-```bash
-# From the root of the repo, go to frontend/
-cd frontend
-
-# Install the dependencies
-pnpm install
-```
-
-If you just want to develop the backend, you can create a static build of the frontend:
-
-```bash
-pnpm run build
-```
-
-If you want to develop the frontend, start a development server which watches for changes:
-
-```bash
-pnpm run dev
-```
-
-Please note that you need to access File Browser's interface through the development server of the frontend.
-
-### Backend
-
-First prepare the backend environment by downloading all required dependencies:
-
-```bash
-go mod download
-```
-
-You can now build or run File Browser as any other Go project:
-
-```bash
-# Build
-go build
-
-# Run
-go run .
-```
-
-## Documentation
-
-Documentation lives in [`docs`](docs) as plain Markdown and is no longer built into a site. The command line reference in [`docs/cli`](docs/cli) is generated from the commands themselves:
-
-```bash
-task docs:cli:generate
-```
-
-## Release
-
-To make a release, just run:
-
-```bash
-task release
-```
-
-## Translations
-
-The Transifex integration stopped on 2026-09-01 and translations submitted there no longer reach this repository. Locale files live in [`frontend/src/i18n`](frontend/src/i18n) and can be edited directly.
-
-## Authentication Provider
-
-To build a new authentication provider, you need to implement the [Auther interface](auth/auth.go), whose method will be called on the login page after the user has submitted their login data.
-
-```go
-// Auther is the authentication interface.
-type Auther interface {
-    // Auth is called to authenticate a request.
-    Auth(r *http.Request, s *users.Storage, root string) (*users.User, error)
-}
-```
-
-After implementing the interface you should:
-
-1. Add it to [`auth` directory](auth).
-2. Add it to the [configuration parser](cmd/config.go) for the CLI.
-3. Add it to the [`authBackend.Get`](storage/bolt/auth.go).
-
-If you need to add more flags, please update the function `addConfigFlags`.
-
+Run `sh tools/package-rust.sh` on Linux to create a local archive and checksums under `dist/hy/`. The packaging test unpacks to a temporary directory and verifies login, file transfer and restart. Use Conventional Commits. Follow the [release workflow](README.md#release-workflow) to publish a new tag from a tested main commit. Keep existing tags unchanged.

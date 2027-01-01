@@ -1,29 +1,19 @@
-# filebrowser hash
+# filebrowser-hy hash
 
-Hashes a password
+```text
+Usage: filebrowser-hy hash [OPTIONS] <PASSWORD>
 
-## Synopsis
+Arguments:
+  <PASSWORD>
 
-Hashes a password using bcrypt algorithm.
 
+Options:
+  -d, --database <DATABASE>
+
+
+  -c, --config <CONFIG>
+
+
+  -h, --help
+          Print help
 ```
-filebrowser hash <password> [flags]
-```
-
-## Options
-
-```
-  -h, --help   help for hash
-```
-
-## Options inherited from parent commands
-
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
-```
-
-## See Also
-
-* [filebrowser](filebrowser.md)	 - A stylish web-based file browser
-

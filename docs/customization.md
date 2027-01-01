@@ -16,7 +16,7 @@ You can customize File Browser to use your own branding. This includes the follo
 This can be configured by the administrator user, under **Settings → Global Settings**. You can also update the configuration directly using the [CLI](cli/filebrowser-config-set.md):
 
 ```sh
-filebrowser config set --branding.name "My Name" \
+filebrowser-hy config set --branding.name "My Name" \
   --branding.files "/abs/path/to/my/dir" \
   --branding.disableExternal
 ```

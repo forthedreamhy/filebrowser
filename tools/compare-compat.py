@@ -1,4 +1,5 @@
 """Run Go and Rust on separate temporary file trees, never on a configured database."""
+from legacy import legacy_dir
 import json
 import os
 import socket
@@ -167,12 +168,12 @@ if __name__ == "__main__":
     differences = 0
     with tempfile.TemporaryDirectory() as tmp:
         ref = Path(tmp) / "reference"
-        subprocess.run(["go", "build", "-o", ref, "."], check=True)
+        subprocess.run(["go", "build", "-o", ref, "."], cwd=legacy_dir(), check=True)
         for mode in ("default", "direct", "shell", "isolated", "saved", "override"):
             base = Path(tmp) / mode
             base.mkdir()
             old, new = base / "source.db", base / "state.json"
-            subprocess.run(["go", "run", "tools/fixture.go", old, mode], check=True)
+            subprocess.run(["go", "run", "tools/fixture.go", old, mode], cwd=legacy_dir(), check=True)
             subprocess.run([RUST, "-d", new, "migrate", old], check=True)
             expected = exercise([ref, "-d", old], base / "go", mode)
             actual = exercise([RUST, "-d", new, "serve"], base / "rust", mode)

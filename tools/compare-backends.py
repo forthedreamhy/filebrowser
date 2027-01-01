@@ -1,4 +1,5 @@
 """Exercise matching API contracts against two separate copies of a Go fixture."""
+from legacy import legacy_dir
 import base64
 import json
 import os
@@ -161,8 +162,8 @@ if __name__ == "__main__":
         tmp = Path(folder)
         old, new = tmp / "filebrowser.db", tmp / "state.json"
         go = tmp / "reference"
-        subprocess.run(["go", "build", "-o", go, "."], check=True)
-        subprocess.run(["go", "run", "tools/fixture.go", old], check=True)
+        subprocess.run(["go", "build", "-o", go, "."], cwd=legacy_dir(), check=True)
+        subprocess.run(["go", "run", "tools/fixture.go", old], cwd=legacy_dir(), check=True)
         subprocess.run([RUST, "-d", new, "migrate", old], check=True)
         for user in ("member", "readonly", "team"):
             (tmp / "original" / user).mkdir(parents=True)

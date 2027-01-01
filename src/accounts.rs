@@ -13,7 +13,7 @@ pub(crate) fn hash_password(db: &Database, password: &str) -> Result<String> {
     if password.is_empty()
         || password.len() < db.settings["minimumPasswordLength"].as_u64().unwrap_or(12) as usize
         || password.len() > 72
-        || include_str!("../users/assets/common-passwords.txt")
+        || include_str!("common-passwords.txt")
             .lines()
             .any(|p| p.trim() == password)
     {

@@ -246,7 +246,10 @@ impl<'a> Tree<'a> {
     fn check_target(&self, target: &Path) -> Result<()> {
         require(!self.reserved.iter().any(|p| target.starts_with(p)))?;
         if let Ok(relative) = target.strip_prefix(&self.root) {
-            self.check(relative.to_str().ok_or(BAD)?)
+            let relative = relative.to_str().ok_or(BAD)?;
+            #[cfg(windows)]
+            let relative = &relative.replace('\\', "/");
+            self.check(relative)
         } else {
             require(self.external_links)
         }
@@ -274,6 +277,7 @@ impl<'a> Tree<'a> {
     }
 
     fn broken_link(&self, entry: &fs::DirEntry, path: &str) -> Option<FileInfo> {
+        #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt;
         let link = entry.path();
         let meta = link.symlink_metadata().ok()?;
@@ -287,6 +291,9 @@ impl<'a> Tree<'a> {
         Some(FileInfo {
             entry: Entry::new(path.into(), entry.file_name().into_string().ok()?, &meta).ok()?,
             kind: "invalid_link",
+            #[cfg(not(unix))]
+            mode: 1 << 27,
+            #[cfg(unix)]
             mode: (meta.permissions().mode() & 0o777) | (1 << 27),
             is_symlink: true,
             extension: link
@@ -868,12 +875,20 @@ impl<'a> Tree<'a> {
             )?;
             let copy_file = |a: &Path, b: &Path| -> Result<()> {
                 write_file(settings, b, File::open(a)?, overwrite)?;
-                use std::os::unix::fs::PermissionsExt;
-                let mode = a.metadata()?.permissions().mode() & 0o777;
-                fs::set_permissions(b, fs::Permissions::from_mode(mode))?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let mode = a.metadata()?.permissions().mode() & 0o777;
+                    fs::set_permissions(b, fs::Permissions::from_mode(mode))?;
+                }
                 Ok(())
             };
             if from.is_dir() {
+                #[cfg(not(unix))]
+                fn copy_dir(_: &Path, b: &Path) -> io::Result<()> {
+                    fs::create_dir_all(b)
+                }
+                #[cfg(unix)]
                 fn copy_dir(a: &Path, b: &Path) -> io::Result<()> {
                     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
                     fs::DirBuilder::new()
@@ -923,6 +938,12 @@ fn hash<D: sha2::Digest + Write>(path: &Path) -> Result<String> {
         .collect())
 }
 
+#[cfg(not(unix))]
+pub fn create_dir(_: &Value, path: &Path) -> io::Result<()> {
+    fs::create_dir_all(path)
+}
+
+#[cfg(unix)]
 pub fn create_dir(settings: &Value, path: &Path) -> io::Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     let mode = settings["dirMode"]
@@ -949,11 +970,19 @@ pub fn create_dir(settings: &Value, path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+// Directory handles cannot be flushed with std::fs on Windows.
+#[cfg(not(unix))]
+pub fn sync_parent(_: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+#[cfg(unix)]
 pub fn sync_parent(path: &Path) -> io::Result<()> {
     let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     File::open(parent)?.sync_all()
 }
 
+#[cfg(unix)]
 fn new_file_permissions(settings: &Value) -> fs::Permissions {
     use std::os::unix::fs::PermissionsExt;
     let mode = settings["fileMode"]
@@ -1018,6 +1047,7 @@ pub fn publish(
         io::copy(&mut source, &mut writer)?;
         writer.flush()?;
     }
+    #[cfg(unix)]
     if overwrite && path.is_file() {
         tmp.as_file()
             .set_permissions(path.metadata()?.permissions())?;

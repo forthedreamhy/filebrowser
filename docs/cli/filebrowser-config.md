@@ -1,30 +1,31 @@
-# filebrowser config
+# filebrowser-hy config
 
-Configuration management utility
+```text
+Usage: filebrowser-hy config [OPTIONS] <COMMAND>
 
-## Synopsis
+Commands:
+  init
+  set
+  cat
+  export
+  import
+  help    Print this message or the help of the given subcommand(s)
 
-Configuration management utility.
+Options:
+  -d, --database <DATABASE>
 
-## Options
 
-```
-  -h, --help   help for config
-```
+  -c, --config <CONFIG>
 
-## Options inherited from parent commands
 
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
+  -h, --help
+          Print help
 ```
 
 ## See Also
 
-* [filebrowser](filebrowser.md)	 - A stylish web-based file browser
-* [filebrowser config cat](filebrowser-config-cat.md)	 - Prints the configuration
-* [filebrowser config export](filebrowser-config-export.md)	 - Export the configuration to a file
-* [filebrowser config import](filebrowser-config-import.md)	 - Import a configuration file
-* [filebrowser config init](filebrowser-config-init.md)	 - Initialize a new database
-* [filebrowser config set](filebrowser-config-set.md)	 - Updates the configuration
-
+- [filebrowser-hy config init](filebrowser-config-init.md)
+- [filebrowser-hy config set](filebrowser-config-set.md)
+- [filebrowser-hy config cat](filebrowser-config-cat.md)
+- [filebrowser-hy config export](filebrowser-config-export.md)
+- [filebrowser-hy config import](filebrowser-config-import.md)

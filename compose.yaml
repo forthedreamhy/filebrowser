@@ -1,34 +1,16 @@
+name: filebrowser-hy-rust
 services:
   filebrowser:
-    container_name: filebrowser
-    image: filebrowser/filebrowser:latest
-    networks:
-      - filebrowser
+    build: .
+    restart: unless-stopped
     ports:
-      - 8000:80
+      - "127.0.0.1:8080:8080"
     volumes:
-      - filebrowser:/flux/vault
-    environment:
-      - FB_REDIS_CACHE_URL=redis://default:${REDIS_PASSWORD:?Set REDIS_PASSWORD to a random hex string}@redis:6379 # Use rediss:// for ssl
-
-  redis:
-    container_name: redis
-    image: redis:latest
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD to a random hex string}
-    networks:
-      - filebrowser
-    command:
-      - sh
-      - -c
-      - |
-        cat > /tmp/users.acl <<EOF
-        user default on >$$REDIS_PASSWORD ~* +@all
-        EOF
-        redis-server --aclfile /tmp/users.acl
-
-networks:
-  filebrowser:
+      - rust_files:/srv
+      - rust_config:/config
+      - rust_database:/database
 
 volumes:
-  filebrowser:
+  rust_files:
+  rust_config:
+  rust_database:

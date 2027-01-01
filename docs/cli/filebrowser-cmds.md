@@ -1,28 +1,27 @@
-# filebrowser cmds
+# filebrowser-hy cmds
 
-Command runner management utility
+```text
+Usage: filebrowser-hy cmds [OPTIONS] <COMMAND>
 
-## Synopsis
+Commands:
+  ls
+  add
+  rm
+  help  Print this message or the help of the given subcommand(s)
 
-Command runner management utility.
+Options:
+  -d, --database <DATABASE>
 
-## Options
 
-```
-  -h, --help   help for cmds
-```
+  -c, --config <CONFIG>
 
-## Options inherited from parent commands
 
-```
-  -c, --config string     config file path
-  -d, --database string   database path (default "./filebrowser.db")
+  -h, --help
+          Print help
 ```
 
 ## See Also
 
-* [filebrowser](filebrowser.md)	 - A stylish web-based file browser
-* [filebrowser cmds add](filebrowser-cmds-add.md)	 - Add a command to run on a specific event
-* [filebrowser cmds ls](filebrowser-cmds-ls.md)	 - List all commands for each event
-* [filebrowser cmds rm](filebrowser-cmds-rm.md)	 - Removes a command from an event hooker
-
+- [filebrowser-hy cmds ls](filebrowser-cmds-ls.md)
+- [filebrowser-hy cmds add](filebrowser-cmds-add.md)
+- [filebrowser-hy cmds rm](filebrowser-cmds-rm.md)
