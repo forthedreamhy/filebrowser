@@ -1,0 +1,528 @@
+{
+  "go_commit": "83300a21",
+  "rust_version": "0.6.0",
+  "rust_final_binary_sha256": "3e7e3356b05ca5024b66cc18620d79170678782bf6c168ffc0ccb67e00933146",
+  "soak_during_development": {
+    "64": {
+      "go": {
+        "clients": 64,
+        "elapsed_s": 300.316,
+        "requests": 360616,
+        "by_operation": {
+          "write": 22539,
+          "verify": 22532,
+          "search": 45075,
+          "listing": 45076,
+          "range": 225394
+        },
+        "rps": 1200.8,
+        "p50_ms": 51,
+        "p95_ms": 85,
+        "p99_ms": 114,
+        "p100_ms": 417,
+        "before": {
+          "peak_rss_kib": 29804,
+          "rss_kib": 29804,
+          "threads": 10,
+          "fds": 8
+        },
+        "samples": [
+          {
+            "second": 30.0,
+            "peak_rss_kib": 45308,
+            "rss_kib": 42076,
+            "threads": 23,
+            "fds": 58
+          },
+          {
+            "second": 60.32,
+            "peak_rss_kib": 45308,
+            "rss_kib": 42780,
+            "threads": 24,
+            "fds": 64
+          },
+          {
+            "second": 90.54,
+            "peak_rss_kib": 49820,
+            "rss_kib": 42776,
+            "threads": 24,
+            "fds": 55
+          },
+          {
+            "second": 120.78,
+            "peak_rss_kib": 58984,
+            "rss_kib": 55616,
+            "threads": 25,
+            "fds": 66
+          },
+          {
+            "second": 150.88,
+            "peak_rss_kib": 67804,
+            "rss_kib": 44664,
+            "threads": 29,
+            "fds": 57
+          },
+          {
+            "second": 181.13,
+            "peak_rss_kib": 67804,
+            "rss_kib": 44032,
+            "threads": 29,
+            "fds": 61
+          },
+          {
+            "second": 211.36,
+            "peak_rss_kib": 67804,
+            "rss_kib": 44540,
+            "threads": 29,
+            "fds": 62
+          },
+          {
+            "second": 241.62,
+            "peak_rss_kib": 67804,
+            "rss_kib": 44732,
+            "threads": 29,
+            "fds": 56
+          },
+          {
+            "second": 271.87,
+            "peak_rss_kib": 67804,
+            "rss_kib": 43760,
+            "threads": 29,
+            "fds": 57
+          },
+          {
+            "second": 300.0,
+            "peak_rss_kib": 67804,
+            "rss_kib": 43628,
+            "threads": 29,
+            "fds": 58
+          }
+        ],
+        "after": {
+          "peak_rss_kib": 67804,
+          "rss_kib": 44128,
+          "threads": 29,
+          "fds": 8
+        },
+        "idle_status": 404,
+        "slow_upload_verified": true
+      },
+      "rust": {
+        "clients": 64,
+        "elapsed_s": 300.372,
+        "requests": 315366,
+        "by_operation": {
+          "write": 19714,
+          "verify": 19706,
+          "search": 39414,
+          "listing": 39421,
+          "range": 197111
+        },
+        "rps": 1049.9,
+        "p50_ms": 57,
+        "p95_ms": 107,
+        "p99_ms": 153,
+        "p100_ms": 512,
+        "before": {
+          "peak_rss_kib": 11124,
+          "rss_kib": 11124,
+          "threads": 18,
+          "fds": 13
+        },
+        "samples": [
+          {
+            "second": 30.0,
+            "peak_rss_kib": 30400,
+            "rss_kib": 30400,
+            "threads": 43,
+            "fds": 67
+          },
+          {
+            "second": 60.28,
+            "peak_rss_kib": 34584,
+            "rss_kib": 34584,
+            "threads": 48,
+            "fds": 62
+          },
+          {
+            "second": 90.62,
+            "peak_rss_kib": 42072,
+            "rss_kib": 42072,
+            "threads": 58,
+            "fds": 59
+          },
+          {
+            "second": 120.75,
+            "peak_rss_kib": 43452,
+            "rss_kib": 43452,
+            "threads": 58,
+            "fds": 68
+          },
+          {
+            "second": 151.13,
+            "peak_rss_kib": 43496,
+            "rss_kib": 43496,
+            "threads": 58,
+            "fds": 57
+          },
+          {
+            "second": 181.37,
+            "peak_rss_kib": 44024,
+            "rss_kib": 44024,
+            "threads": 58,
+            "fds": 60
+          },
+          {
+            "second": 211.65,
+            "peak_rss_kib": 48056,
+            "rss_kib": 48056,
+            "threads": 60,
+            "fds": 72
+          },
+          {
+            "second": 241.87,
+            "peak_rss_kib": 48812,
+            "rss_kib": 48812,
+            "threads": 60,
+            "fds": 64
+          },
+          {
+            "second": 272.04,
+            "peak_rss_kib": 50052,
+            "rss_kib": 50052,
+            "threads": 60,
+            "fds": 74
+          },
+          {
+            "second": 300.02,
+            "peak_rss_kib": 50848,
+            "rss_kib": 50848,
+            "threads": 60,
+            "fds": 64
+          }
+        ],
+        "after": {
+          "peak_rss_kib": 50856,
+          "rss_kib": 50856,
+          "threads": 60,
+          "fds": 11
+        },
+        "idle_status": 404,
+        "slow_upload_verified": true
+      }
+    },
+    "128": {
+      "go": {
+        "clients": 128,
+        "elapsed_s": 301.109,
+        "requests": 294542,
+        "by_operation": {
+          "write": 18404,
+          "verify": 18400,
+          "search": 36821,
+          "listing": 36823,
+          "range": 184094
+        },
+        "rps": 978.2,
+        "p50_ms": 123,
+        "p95_ms": 241,
+        "p99_ms": 315,
+        "p100_ms": 817,
+        "before": {
+          "peak_rss_kib": 29968,
+          "rss_kib": 29968,
+          "threads": 10,
+          "fds": 8
+        },
+        "samples": [
+          {
+            "second": 30.04,
+            "peak_rss_kib": 53864,
+            "rss_kib": 45192,
+            "threads": 40,
+            "fds": 104
+          },
+          {
+            "second": 61.22,
+            "peak_rss_kib": 55556,
+            "rss_kib": 47408,
+            "threads": 40,
+            "fds": 125
+          },
+          {
+            "second": 92.05,
+            "peak_rss_kib": 55556,
+            "rss_kib": 46400,
+            "threads": 40,
+            "fds": 109
+          },
+          {
+            "second": 123.0,
+            "peak_rss_kib": 84644,
+            "rss_kib": 45084,
+            "threads": 40,
+            "fds": 118
+          },
+          {
+            "second": 153.69,
+            "peak_rss_kib": 84644,
+            "rss_kib": 47104,
+            "threads": 40,
+            "fds": 104
+          },
+          {
+            "second": 184.36,
+            "peak_rss_kib": 84644,
+            "rss_kib": 44840,
+            "threads": 40,
+            "fds": 107
+          },
+          {
+            "second": 215.01,
+            "peak_rss_kib": 84644,
+            "rss_kib": 48696,
+            "threads": 40,
+            "fds": 108
+          },
+          {
+            "second": 245.89,
+            "peak_rss_kib": 84644,
+            "rss_kib": 48704,
+            "threads": 40,
+            "fds": 109
+          },
+          {
+            "second": 276.94,
+            "peak_rss_kib": 84644,
+            "rss_kib": 48516,
+            "threads": 40,
+            "fds": 100
+          },
+          {
+            "second": 300.02,
+            "peak_rss_kib": 84644,
+            "rss_kib": 47676,
+            "threads": 40,
+            "fds": 105
+          }
+        ],
+        "after": {
+          "peak_rss_kib": 84644,
+          "rss_kib": 45344,
+          "threads": 40,
+          "fds": 8
+        },
+        "idle_status": 404,
+        "slow_upload_verified": true
+      },
+      "rust": {
+        "clients": 128,
+        "elapsed_s": 301.047,
+        "requests": 293665,
+        "by_operation": {
+          "write": 18351,
+          "verify": 18343,
+          "search": 36700,
+          "listing": 36707,
+          "range": 183564
+        },
+        "rps": 975.5,
+        "p50_ms": 123,
+        "p95_ms": 239,
+        "p99_ms": 313,
+        "p100_ms": 789,
+        "before": {
+          "peak_rss_kib": 11240,
+          "rss_kib": 11240,
+          "threads": 18,
+          "fds": 13
+        },
+        "samples": [
+          {
+            "second": 30.05,
+            "peak_rss_kib": 40840,
+            "rss_kib": 40840,
+            "threads": 51,
+            "fds": 119
+          },
+          {
+            "second": 60.54,
+            "peak_rss_kib": 45224,
+            "rss_kib": 45224,
+            "threads": 54,
+            "fds": 119
+          },
+          {
+            "second": 91.05,
+            "peak_rss_kib": 47820,
+            "rss_kib": 47820,
+            "threads": 54,
+            "fds": 112
+          },
+          {
+            "second": 121.53,
+            "peak_rss_kib": 56764,
+            "rss_kib": 56764,
+            "threads": 60,
+            "fds": 110
+          },
+          {
+            "second": 152.52,
+            "peak_rss_kib": 57516,
+            "rss_kib": 57516,
+            "threads": 60,
+            "fds": 108
+          },
+          {
+            "second": 183.09,
+            "peak_rss_kib": 57972,
+            "rss_kib": 57972,
+            "threads": 60,
+            "fds": 118
+          },
+          {
+            "second": 213.66,
+            "peak_rss_kib": 58008,
+            "rss_kib": 58008,
+            "threads": 60,
+            "fds": 116
+          },
+          {
+            "second": 244.65,
+            "peak_rss_kib": 58868,
+            "rss_kib": 58868,
+            "threads": 60,
+            "fds": 113
+          },
+          {
+            "second": 275.51,
+            "peak_rss_kib": 60760,
+            "rss_kib": 60760,
+            "threads": 60,
+            "fds": 124
+          },
+          {
+            "second": 300.02,
+            "peak_rss_kib": 61104,
+            "rss_kib": 61104,
+            "threads": 60,
+            "fds": 112
+          }
+        ],
+        "after": {
+          "peak_rss_kib": 61112,
+          "rss_kib": 61112,
+          "threads": 60,
+          "fds": 11
+        },
+        "idle_status": 404,
+        "slow_upload_verified": true
+      }
+    }
+  },
+  "rust_final_90s": {
+    "clients": 128,
+    "elapsed_s": 90.772,
+    "requests": 89592,
+    "by_operation": {
+      "write": 5601,
+      "verify": 5591,
+      "search": 11198,
+      "listing": 11208,
+      "range": 55994
+    },
+    "rps": 987.0,
+    "p50_ms": 124,
+    "p95_ms": 231,
+    "p99_ms": 288,
+    "p100_ms": 523,
+    "before": {
+      "peak_rss_kib": 11156,
+      "rss_kib": 11156,
+      "threads": 18,
+      "fds": 13
+    },
+    "samples": [
+      {
+        "second": 30.02,
+        "peak_rss_kib": 37980,
+        "rss_kib": 37980,
+        "threads": 52,
+        "fds": 112
+      },
+      {
+        "second": 60.86,
+        "peak_rss_kib": 41996,
+        "rss_kib": 41996,
+        "threads": 52,
+        "fds": 115
+      },
+      {
+        "second": 90.0,
+        "peak_rss_kib": 45288,
+        "rss_kib": 45288,
+        "threads": 53,
+        "fds": 124
+      }
+    ],
+    "after": {
+      "peak_rss_kib": 45296,
+      "rss_kib": 45296,
+      "threads": 53,
+      "fds": 12
+    },
+    "idle_status": 200,
+    "slow_upload_verified": true
+  },
+  "large_final": {
+    "go": {
+      "direct": {
+        "bytes": 2147483771,
+        "sha256": "efdcd5c6ab34cb6fb194807d4ce09b78707d6ee67c89cbd72ff92699a335f058",
+        "chunk": 0,
+        "upload_s": 2.935,
+        "download_s": 1.549,
+        "peak_rss_kib": 30588
+      },
+      "tus": {
+        "bytes": 2147483771,
+        "sha256": "efdcd5c6ab34cb6fb194807d4ce09b78707d6ee67c89cbd72ff92699a335f058",
+        "chunk": 33554432,
+        "upload_s": 4.264,
+        "download_s": 1.586,
+        "peak_rss_kib": 34564
+      }
+    },
+    "rust": {
+      "direct": {
+        "bytes": 2147483771,
+        "sha256": "efdcd5c6ab34cb6fb194807d4ce09b78707d6ee67c89cbd72ff92699a335f058",
+        "chunk": 0,
+        "upload_s": 3.172,
+        "download_s": 2.602,
+        "peak_rss_kib": 14192
+      },
+      "tus": {
+        "bytes": 2147483771,
+        "sha256": "efdcd5c6ab34cb6fb194807d4ce09b78707d6ee67c89cbd72ff92699a335f058",
+        "chunk": 33554432,
+        "upload_s": 5.792,
+        "download_s": 1.679,
+        "peak_rss_kib": 16068
+      }
+    }
+  },
+  "qemu_serial": [
+    "go write HY_CUT_NOW",
+    "go restore HY_RESTORED files=2 share=true old_intact=false",
+    "rust write HY_CUT_NOW",
+    "rust restore HY_RESTORED files=2 share=true old_intact=true"
+  ],
+  "process_recovery": [
+    "go local restart and stalled uploads passed",
+    "go Redis restart and resume passed",
+    "rust local restart and stalled uploads passed",
+    "Rust cross-instance resume and post-rename recovery passed",
+    "rust Redis restart and resume passed"
+  ]
+}

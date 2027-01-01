@@ -1,0 +1,55 @@
+[package]
+name = "filebrowser-hy"
+version = "0.6.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["ws"] }
+bcrypt = "0.17"
+chrono = "0.4"
+clap = { version = "4", features = ["derive"] }
+fs2 = "0.4"
+jsonwebtoken = { version = "9", default-features = false }
+md-5 = "0.10"
+mime_guess = "2"
+percent-encoding = "2"
+rand = "0.9"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+subtle = "2"
+tempfile = "3"
+rustix = { version = "1", features = ["fs"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "net", "signal", "process", "time", "io-util"] }
+tokio-util = { version = "0.7", features = ["io","rt"] }
+tower-http = { version = "0.6", features = ["fs"] }
+zip = { version = "4", default-features = false, features = ["deflate"] }
+bbolt-rs = { version = "1.3.10", features = ["compat"] }
+tar = "0.4"
+flate2 = "1"
+bzip2 = "0.6"
+lzma-rust2 = "0.15"
+lz4_flex = "0.12"
+snap = "1"
+brotli = "8"
+zstd = "0.13"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff", "ico"] }
+axum-server = { version = "0.8", features = ["tls-rustls-no-provider"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json"] }
+redis = { version = "0.32", default-features = false, features = ["tls-rustls", "tls-rustls-webpki-roots"] }
+humantime = "2"
+shell-words = "1"
+serde_yaml = "0.9"
+infer = "0.19"
+http-body-util = "0.1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }
+heck = "0.5"
+base64 = "0.22"
+httpdate = "1"
+clap_complete = "4.6"

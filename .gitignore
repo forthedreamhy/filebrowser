@@ -39,3 +39,10 @@ build/
 
 default.nix
 Dockerfile.dev
+
+# Rust backend
+/target/
+/filebrowser-rs.json*
+/data/
+/state/
+/tools/__pycache__/

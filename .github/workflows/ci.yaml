@@ -92,6 +92,24 @@ jobs:
       - name: Install Task
         uses: go-task/setup-task@v2
       - run: task build
+      - name: Test Rust backend and migration against Go fixtures
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          python3 tools/test-rust.py
+          python3 tools/compare-backends.py
+          python3 tools/compare-compat.py
+          python3 tools/compare-workflows.py
+          python3 tools/compare-cli.py
+          python3 tools/compare-concurrency.py
+          python3 tools/benchmark.py
+          python3 tools/test-large.py
+          python3 tools/soak.py --clients 16 --seconds 5
+          sudo apt-get update
+          sudo apt-get install -y redis-server
+          python3 tools/test-runtime.py
+          python3 tools/test-recovery.py
 
   release:
     name: Release

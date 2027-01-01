@@ -4,6 +4,8 @@
 
 # File Browser HY
 
+**[Rust 后端 0.6.0 · 构建、迁移与回滚](docs/rust.zh-CN.md)**　保留 Vue 界面，可从 Go 版 BoltDB 备份导入账号、团队、权限及分享。详见[功能对照](docs/rust-parity.zh-CN.md)和[持续压测、大文件与断电恢复报告](docs/rust-resilience.zh-CN.md)。下方原版发布包和容器仍使用 Go 后端。
+
 **[简体中文](#简体中文) · [English](#english)**　|　[Latest release][latest] · [Docker / GHCR][image] · [Downloads](#downloads) · [Build from source](#build-from-source)
 
 面向多团队的自托管文件管理器。在浏览器中管理服务器上的文件，为每个成员分配个人目录和多个团队共享目录。
