@@ -131,14 +131,14 @@ mkdir -p state data
 
 ## Release workflow
 
-日常推送到 `main` 只运行 CI。正式发布时，先将改动提交并推送到 `main`，再输入尚未使用的 `vX.Y.Z` 标签。新版本不再添加 `-hy` 后缀。无需发布分支。
+日常推送到 `main` 只运行 CI。正式发布时，先将改动提交并推送到 `main`，再按发布日期创建 `vYY.M.D` 标签。年份取后两位，月、日不补零。例如 2027 年 1 月 2 日为 `v27.1.2`。同一天的标签只能使用一次。无需发布分支。
 
-Push changes to `main` first. Enter an unused `vX.Y.Z` tag to publish from `main`. New releases omit the `-hy` suffix. No release branch is needed.
+Push changes to `main` first. Use the release date as the tag, with a two-digit year and unpadded month and day. For example, January 2, 2027 becomes `v27.1.2`. Use each date only once. No release branch is needed.
 
 ```bash
 git switch main &&
   git pull --ff-only origin main &&
-  read -rp '新标签 / New tag (vX.Y.Z) > ' tag &&
+  tag=$(python3 -c 'from datetime import date; d = date.today(); print(f"v{d:%y}.{d.month}.{d.day}")') &&
   git tag -a -m "File Browser HY $tag" -- "$tag" &&
   git push origin "refs/tags/$tag"
 ```

@@ -762,7 +762,7 @@ dependencies = [
 
 [[package]]
 name = "filebrowser-hy"
-version = "1.0.0"
+version = "27.1.2"
 dependencies = [
  "anyhow",
  "axum",

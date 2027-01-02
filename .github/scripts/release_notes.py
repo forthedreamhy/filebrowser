@@ -3,12 +3,13 @@
 import re
 import subprocess
 import sys
+from datetime import date
 from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 REPO = "https://github.com/forthedreamhy/filebrowser"
-VERSION = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+VERSION = re.compile(r"v([0-9]{2})\.([1-9][0-9]?)\.([1-9][0-9]?)")
 CHINESE = re.compile(r"[\u3400-\u9fff]")
 IDENTIFIER = re.compile(r"\b(?:File Browser HY|GHCR|main|latest|v\d+\.\d+\.\d+(?:-hy)?)\b")
 GROUPS = {
@@ -29,21 +30,34 @@ def version(name):
     match = VERSION.fullmatch(name)
     if not match:
         raise ValueError(f"Invalid HY version: {name}")
-    return tuple(map(int, match.groups()))
+    year, month, day = map(int, match.groups())
+    try:
+        return date(2000 + year, month, day)
+    except ValueError as exc:
+        raise ValueError(f"Invalid HY version: {name}") from exc
+
+
+def calendar_tags(tags):
+    for tag in tags:
+        try:
+            version(tag)
+        except ValueError:
+            continue
+        yield tag
 
 
 def published_version(tag):
     # The last suffixed release remains the baseline for the new series.
-    return version("v1.0.0" if tag == "v1.0.0-hy" else tag)
+    return date.min if tag == "v1.0.0-hy" else version(tag)
 
 
 def previous_release(tag, published):
     current = version(tag)
     merged = git("tag", "--merged", f"refs/tags/{tag}", "--list", "v*").splitlines()
     candidates = set(merged).intersection(published)
-    earlier = (t for t in candidates if (VERSION.fullmatch(t) or t == "v1.0.0-hy")
-               and published_version(t) < current)
-    return max(earlier, key=published_version, default=None)
+    earlier = (t for t in calendar_tags(candidates) if version(t) < current)
+    baseline = "v1.0.0-hy" if "v1.0.0-hy" in candidates else None
+    return max(earlier, key=version, default=baseline)
 
 
 def changes(previous, tag):

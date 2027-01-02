@@ -36,11 +36,16 @@ jobs:
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
-          pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          export PYTHONPATH=.github/scripts
           tags=$(gh api "$repo/releases?per_page=100" --paginate \
             --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
-          if ! tag=$(grep -E "$pattern" <<< "$tags" | sort -V | tail -n 1); then
-            echo "Waiting for the first stable vX.Y.Z release"
+          tag=$(python3 -B -c '
+          import sys
+          from release_notes import calendar_tags, version
+          print(max(calendar_tags(sys.stdin.read().splitlines()), key=version, default=""))
+          ' <<< "$tags")
+          if [[ -z "$tag" ]]; then
+            echo "Waiting for the first calendar release"
             exit 0
           fi
           echo "Highest stable HY release: $tag"
@@ -67,7 +72,7 @@ jobs:
             # The last published GHCR image predates the version reset.
             if [[ "$current_tag" == v4.0.0-hy || "$current_tag" == v1.0.0-hy ]]; then
               echo "Migrating from $current_tag to $tag"
-            elif [[ ! "$current_tag" =~ $pattern ]]; then
+            elif ! python3 -B -c 'import sys, release_notes; release_notes.version(sys.argv[1])' "$current_tag"; then
               echo "Unknown latest version"
               exit 1
             elif [[ "$current_tag" != "$tag" && "$(printf '%s\n' "$current_tag" "$tag" | sort -V | tail -n 1)" == "$current_tag" ]]; then
