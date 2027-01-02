@@ -42,6 +42,15 @@ class SyncReleaseTest(unittest.TestCase):
         self.assertIn(f"{IMAGE}:{TAG}", config)
         self.assertNotIn(PENDING, config)
 
+    def test_version_reset(self):
+        self.seed("v4.0.0-hy")
+        with self.assertRaisesRegex(ValueError, "Refusing to downgrade"):
+            sync("v1.0.1-hy", downloads("v1.0.1-hy")[1])
+        tag = "v1.0.0-hy"
+        sync(tag, downloads(tag)[1])
+        self.assertIn(downloads(tag)[0], self.contents()[0])
+        self.assertIn(f"{IMAGE}:{tag}", self.contents()[1])
+
     def test_real_checkout(self):
         for path in self.files:
             path.write_bytes((ROOT / path).read_bytes())

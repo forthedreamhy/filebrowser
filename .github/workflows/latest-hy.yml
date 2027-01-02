@@ -39,6 +39,10 @@ jobs:
           pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-hy$'
           tags=$(gh api "$repo/releases?per_page=100" --paginate \
             --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+          # During the 1.0.0 reset, earlier releases stay online until verification.
+          if grep -Fxq 'v1.0.0-hy' <<< "$tags"; then
+            tags=$(grep -Ev '^v(3[.]0[.][0-4]|4[.]0[.]0)-hy$' <<< "$tags")
+          fi
           tag=$(grep -E "$pattern" <<< "$tags" | sort -V | tail -n 1)
           echo "Highest stable HY release: $tag"
           if ! git cat-file -e "refs/tags/$tag:Cargo.toml" || git cat-file -e "refs/tags/$tag:go.mod" 2>/dev/null; then
@@ -62,7 +66,9 @@ jobs:
             current_labels=$(labels "$current_digest")
             current_tag=${current_labels%%$'\t'*}
             [[ "$current_tag" =~ $pattern ]] || { echo "Unknown latest version"; exit 1; }
-            if [[ "$current_tag" != "$tag" && "$(printf '%s\n' "$current_tag" "$tag" | sort -V | tail -n 1)" == "$current_tag" ]]; then
+            if [[ "$current_tag" == v4.0.0-hy && "$tag" == v1.0.0-hy ]]; then
+              echo "Starting the 1.0.0 release series"
+            elif [[ "$current_tag" != "$tag" && "$(printf '%s\n' "$current_tag" "$tag" | sort -V | tail -n 1)" == "$current_tag" ]]; then
               echo "Keeping latest at $current_tag"
               exit 0
             fi
