@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import sys
 
-from release_notes import REPO, VERSION, version
+from release_notes import REPO, published_version, version
 
 IMAGE = "ghcr.io/forthedreamhy/filebrowser"
 PENDING = "${HY_TAG:?Set HY_TAG to a published Rust release}"
@@ -32,8 +32,7 @@ def sync(tag, assets):
     prior = pins[0]
     before, section = text.split(START)
     current, after = section.split(END)
-    reset = (prior, tag) == ("v4.0.0-hy", "v1.0.0-hy")
-    if prior != PENDING and version(prior) > target and not reset:
+    if prior != PENDING and published_version(prior) > target:
         raise ValueError(f"Refusing to downgrade {prior} to {tag}")
     expected = PENDING_TEXT if prior == PENDING else downloads(prior)[0]
     if current.strip() != expected:

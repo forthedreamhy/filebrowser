@@ -6,12 +6,12 @@ from pathlib import Path
 from sync_release import START, END, IMAGE, PENDING, PENDING_TEXT, downloads, sync
 
 ROOT = Path(__file__).resolve().parents[2]
-TAG = "v3.0.10-hy"
+TAG = "v3.0.10"
 ASSETS = {
     "compose.ghcr.yaml", "SHA256SUMS",
-    "filebrowser-v3.0.10-hy-linux-amd64.tar.gz",
-    "filebrowser-v3.0.10-hy-linux-arm64.tar.gz",
-    "filebrowser-v3.0.10-hy-windows-amd64.zip",
+    "filebrowser-v3.0.10-linux-amd64.tar.gz",
+    "filebrowser-v3.0.10-linux-arm64.tar.gz",
+    "filebrowser-v3.0.10-windows-amd64.zip",
 }
 
 
@@ -22,7 +22,7 @@ class SyncReleaseTest(unittest.TestCase):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(tmp.name)
         self.files = (Path("README.md"), Path("compose.ghcr.yaml"))
-        self.seed("v3.0.9-hy")
+        self.seed("v3.0.9")
 
     def seed(self, tag):
         section = PENDING_TEXT if tag == PENDING else downloads(tag)[0]
@@ -42,11 +42,12 @@ class SyncReleaseTest(unittest.TestCase):
         self.assertIn(f"{IMAGE}:{TAG}", config)
         self.assertNotIn(PENDING, config)
 
-    def test_version_reset(self):
-        self.seed("v4.0.0-hy")
-        with self.assertRaisesRegex(ValueError, "Refusing to downgrade"):
-            sync("v1.0.1-hy", downloads("v1.0.1-hy")[1])
-        tag = "v1.0.0-hy"
+    def test_transition_from_suffixed_release(self):
+        self.seed("v1.0.0-hy")
+        for invalid in ("v0.9.9", "v1.0.3-hy"):
+            with self.assertRaises(ValueError):
+                sync(invalid, downloads(invalid)[1])
+        tag = "v1.0.3"
         sync(tag, downloads(tag)[1])
         self.assertIn(downloads(tag)[0], self.contents()[0])
         self.assertIn(f"{IMAGE}:{tag}", self.contents()[1])
@@ -54,7 +55,7 @@ class SyncReleaseTest(unittest.TestCase):
     def test_real_checkout(self):
         for path in self.files:
             path.write_bytes((ROOT / path).read_bytes())
-        tag = "v99999.0.0-hy"
+        tag = "v99999.0.0"
         sync(tag, downloads(tag)[1])
         self.assertIn(downloads(tag)[0], self.contents()[0])
 
@@ -62,10 +63,10 @@ class SyncReleaseTest(unittest.TestCase):
         return [path.read_text(encoding="utf-8") for path in self.files]
 
     def test_real_examples_and_idempotence(self):
-        expected = [text.replace("v3.0.9-hy", TAG) for text in self.contents()]
-        history = "\nHistorical v3.0.9-hy, v3.0.2-hy and ghcr.io/other/image:v3.0.9-hy\n"
+        expected = [text.replace("v3.0.9", TAG) for text in self.contents()]
+        history = "\nHistorical v3.0.9, v3.0.2 and ghcr.io/other/image:v3.0.9\n"
         history += ("[archive]: https://github.com/forthedreamhy/filebrowser/releases/download/"
-                    "v3.0.9-hy/filebrowser-v3.0.9-hy-linux-amd64.tar.gz\n")
+                    "v3.0.9/filebrowser-v3.0.9-linux-amd64.tar.gz\n")
         with self.files[0].open("a", encoding="utf-8") as file:
             file.write(history)
         expected[0] += history
@@ -77,8 +78,8 @@ class SyncReleaseTest(unittest.TestCase):
     def test_bad_release_leaves_both_files_untouched(self):
         original = self.contents()
         with self.assertRaisesRegex(ValueError, "Refusing to downgrade"):
-            sync("v3.0.8-hy", ASSETS)
-        for tag in ("v3.0.11-hy-rc", "v3.0.011-hy", "latest"):
+            sync("v3.0.8", ASSETS)
+        for tag in ("v3.0.11-rc", "v3.0.011", "latest"):
             with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "Invalid HY version"):
                 sync(tag, ASSETS)
         for asset in ASSETS:
@@ -88,7 +89,7 @@ class SyncReleaseTest(unittest.TestCase):
 
     def test_inconsistent_or_missing_pins(self):
         original = self.contents()
-        for index, old, new in ((0, "HY Rust v3.0.9-hy", "**HY v3.1.0-hy**"),
+        for index, old, new in ((0, "HY Rust v3.0.9", "**HY v3.1.0**"),
                                 (0, "releases/download", "other=https"),
                                 (0, "[compose.ghcr.yaml]", "[archive]: "),
                                 (1, "image: ghcr.io", "image: example.org")):

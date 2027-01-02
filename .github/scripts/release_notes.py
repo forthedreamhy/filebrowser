@@ -8,9 +8,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 REPO = "https://github.com/forthedreamhy/filebrowser"
-VERSION = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-hy")
+VERSION = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 CHINESE = re.compile(r"[\u3400-\u9fff]")
-IDENTIFIER = re.compile(r"\b(?:File Browser HY|GHCR|main|latest|v\d+\.\d+\.\d+-hy)\b")
+IDENTIFIER = re.compile(r"\b(?:File Browser HY|GHCR|main|latest|v\d+\.\d+\.\d+(?:-hy)?)\b")
 GROUPS = {
     "!": ("不兼容变更", "Breaking changes"),
     "feat": ("新功能", "Features"),
@@ -32,12 +32,18 @@ def version(name):
     return tuple(map(int, match.groups()))
 
 
+def published_version(tag):
+    # The last suffixed release remains the baseline for the new series.
+    return version("v1.0.0" if tag == "v1.0.0-hy" else tag)
+
+
 def previous_release(tag, published):
     current = version(tag)
-    merged = git("tag", "--merged", f"refs/tags/{tag}", "--list", "v*-hy").splitlines()
+    merged = git("tag", "--merged", f"refs/tags/{tag}", "--list", "v*").splitlines()
     candidates = set(merged).intersection(published)
-    earlier = (t for t in candidates if VERSION.fullmatch(t) and version(t) < current)
-    return max(earlier, key=version, default=None)
+    earlier = (t for t in candidates if (VERSION.fullmatch(t) or t == "v1.0.0-hy")
+               and published_version(t) < current)
+    return max(earlier, key=published_version, default=None)
 
 
 def changes(previous, tag):

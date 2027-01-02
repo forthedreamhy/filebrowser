@@ -3,7 +3,7 @@ name: Publish File Browser HY
 on:
   push:
     tags:
-      - 'v*-hy'
+      - 'v[0-9]+.[0-9]+.[0-9]+'
 
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         id: tag
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-hy$ ]]
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           revision=$(git rev-parse "refs/tags/$TAG^{commit}")
           test "$revision" = "$(git rev-parse HEAD)"
           git merge-base --is-ancestor "$revision" refs/remotes/origin/main

@@ -4,11 +4,11 @@
 
 # File Browser HY
 
-**Rust 后端 · Vue 前端**　[简体中文](#简体中文) · [English](#english) · [构建 / Build](#build-from-source) · [下载 / Downloads](#downloads) · [Go 分支 / Legacy Go][legacy]
+**后端已用 Rust 重构 · Vue 前端**　[简体中文](#简体中文) · [English](#english) · [构建 / Build](#build-from-source) · [下载 / Downloads](#downloads) · [Go 分支 / Legacy Go][legacy]
 
 ## 简体中文
 
-`main` 使用 Rust 实现服务端和迁移工具。已有 Go 部署请先阅读[迁移与回滚](docs/rust.zh-CN.md)，停服后在备份副本上迁移账号、团队、权限和分享。不要把旧 `filebrowser.db` 直接当作 Rust 状态文件。原 Go 版本保留在 [legacy-go][legacy]。
+File Browser HY 已将原有的 Go 后端用 Rust 重写，保留 Vue 前端。主分支 `main` 提供 Rust 服务端和数据迁移工具。已有 Go 部署请先阅读[迁移与回滚](docs/rust.zh-CN.md)，停服后在备份副本上迁移账号、团队、权限和分享。不要把旧 `filebrowser.db` 直接当作 Rust 状态文件。原 Go 版本保留在 [legacy-go][legacy]。
 
 ### 能做什么
 
@@ -55,7 +55,7 @@ curl -fsS http://127.0.0.1:8080/health
 
 ## English
 
-File Browser HY provides a Rust backend and Vue interface for personal and team file management. The original Go implementation lives on [legacy-go][legacy]. Before upgrading, stop the old instance and [convert a backup](docs/installation.md#upgrading-from-go) into a new JSON database. Keep the old state and file snapshots together for rollback.
+File Browser HY’s backend was rewritten in Rust. It retains the Vue interface for personal and team file management. The original Go implementation lives on [legacy-go][legacy]. Before upgrading, stop the old instance and [convert a backup](docs/installation.md#upgrading-from-go) into a new JSON database. Keep the old state and file snapshots together for rollback.
 
 ### Features
 
@@ -131,14 +131,14 @@ mkdir -p state data
 
 ## Release workflow
 
-日常推送到 `main` 只运行 CI。正式发布时，先将改动提交并推送到 `main`，再输入尚未使用的 `vX.Y.Z-hy` 标签。无需发布分支。
+日常推送到 `main` 只运行 CI。正式发布时，先将改动提交并推送到 `main`，再输入尚未使用的 `vX.Y.Z` 标签。新版本不再添加 `-hy` 后缀。无需发布分支。
 
-Push changes to `main` first. Enter an unused `vX.Y.Z-hy` tag to publish from `main`. No release branch is needed.
+Push changes to `main` first. Enter an unused `vX.Y.Z` tag to publish from `main`. New releases omit the `-hy` suffix. No release branch is needed.
 
 ```bash
 git switch main &&
   git pull --ff-only origin main &&
-  read -rp '新标签 / New tag (vX.Y.Z-hy) > ' tag &&
+  read -rp '新标签 / New tag (vX.Y.Z) > ' tag &&
   git tag -a -m "File Browser HY $tag" -- "$tag" &&
   git push origin "refs/tags/$tag"
 ```
