@@ -20,7 +20,7 @@ The default port mapping listens on loopback. For an authenticated HTTPS gateway
 
 ## Published images
 
-For v1.0.0-hy, first download and verify the offline Docker archive from the [release](https://github.com/forthedreamhy/filebrowser/releases/tag/v1.0.0-hy). Run `docker load -i filebrowser-v1.0.0-hy-docker-amd64.tar` (replace `amd64` with `arm64` on ARM64).
+For v27.1.2, first download and verify the offline Docker archive from the [release](https://github.com/forthedreamhy/filebrowser/releases/tag/v27.1.2). Run `docker load -i filebrowser-v27.1.2-docker-amd64.tar` (replace `amd64` with `arm64` on ARM64).
 
 Download `compose.ghcr.yaml` and `SHA256SUMS` from the desired Rust release. Verify the checksum and image tag. Then run `docker compose -f compose.ghcr.yaml up -d --wait`. Before the first Rust release, the repository example requires an explicit `HY_TAG`. Old Go releases use a different database format.
 

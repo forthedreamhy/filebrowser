@@ -1,7 +1,7 @@
 name: filebrowser-hy-rust
 services:
   filebrowser:
-    image: ghcr.io/forthedreamhy/filebrowser:v1.0.0-hy
+    image: ghcr.io/forthedreamhy/filebrowser:v27.1.2
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"

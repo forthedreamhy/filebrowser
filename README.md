@@ -90,21 +90,21 @@ Team isolation is off by default. Enabling it does not move files. All paths bel
 ## Downloads
 
 <!-- hy-release -->
-**[HY Rust v1.0.0-hy](https://github.com/forthedreamhy/filebrowser/releases/tag/v1.0.0-hy)** · `ghcr.io/forthedreamhy/filebrowser:v1.0.0-hy`
+**[HY Rust v27.1.2](https://github.com/forthedreamhy/filebrowser/releases/tag/v27.1.2)** · `ghcr.io/forthedreamhy/filebrowser:v27.1.2`
 
-- [compose.ghcr.yaml](https://github.com/forthedreamhy/filebrowser/releases/download/v1.0.0-hy/compose.ghcr.yaml)
-- [SHA256SUMS](https://github.com/forthedreamhy/filebrowser/releases/download/v1.0.0-hy/SHA256SUMS)
-- [filebrowser-v1.0.0-hy-linux-amd64.tar.gz](https://github.com/forthedreamhy/filebrowser/releases/download/v1.0.0-hy/filebrowser-v1.0.0-hy-linux-amd64.tar.gz)
-- [filebrowser-v1.0.0-hy-linux-arm64.tar.gz](https://github.com/forthedreamhy/filebrowser/releases/download/v1.0.0-hy/filebrowser-v1.0.0-hy-linux-arm64.tar.gz)
-- [filebrowser-v1.0.0-hy-windows-amd64.zip](https://github.com/forthedreamhy/filebrowser/releases/download/v1.0.0-hy/filebrowser-v1.0.0-hy-windows-amd64.zip)
+- [compose.ghcr.yaml](https://github.com/forthedreamhy/filebrowser/releases/download/v27.1.2/compose.ghcr.yaml)
+- [SHA256SUMS](https://github.com/forthedreamhy/filebrowser/releases/download/v27.1.2/SHA256SUMS)
+- [filebrowser-v27.1.2-linux-amd64.tar.gz](https://github.com/forthedreamhy/filebrowser/releases/download/v27.1.2/filebrowser-v27.1.2-linux-amd64.tar.gz)
+- [filebrowser-v27.1.2-linux-arm64.tar.gz](https://github.com/forthedreamhy/filebrowser/releases/download/v27.1.2/filebrowser-v27.1.2-linux-arm64.tar.gz)
+- [filebrowser-v27.1.2-windows-amd64.zip](https://github.com/forthedreamhy/filebrowser/releases/download/v27.1.2/filebrowser-v27.1.2-windows-amd64.zip)
 <!-- /hy-release -->
 
-**v1.0.0-hy Docker** · 本版镜像以离线包发布。请先下载 [amd64](https://github.com/forthedreamhy/filebrowser/releases/download/v1.0.0-hy/filebrowser-v1.0.0-hy-docker-amd64.tar) 或 [arm64](https://github.com/forthedreamhy/filebrowser/releases/download/v1.0.0-hy/filebrowser-v1.0.0-hy-docker-arm64.tar) 镜像并校验，再执行下方命令。ARM64 用户请将 `amd64` 替换为 `arm64`。
+**v27.1.2 Docker** · 本版镜像以离线包发布。请先下载 [amd64](https://github.com/forthedreamhy/filebrowser/releases/download/v27.1.2/filebrowser-v27.1.2-docker-amd64.tar) 或 [arm64](https://github.com/forthedreamhy/filebrowser/releases/download/v27.1.2/filebrowser-v27.1.2-docker-arm64.tar) 镜像并校验，再执行下方命令。ARM64 用户请将 `amd64` 替换为 `arm64`。
 
-For v1.0.0-hy, verify and load the offline Docker archive before starting Compose. Replace `amd64` with `arm64` on ARM64.
+For v27.1.2, verify and load the offline Docker archive before starting Compose. Replace `amd64` with `arm64` on ARM64.
 
 ```sh
-docker load -i filebrowser-v1.0.0-hy-docker-amd64.tar
+docker load -i filebrowser-v27.1.2-docker-amd64.tar
 docker compose -f compose.ghcr.yaml up -d --pull never --wait
 ```
 
